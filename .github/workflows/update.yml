@@ -1,12 +1,21 @@
 name: ETF看板每日自动更新
 
 # 触发方式：
-# 1) 定时：每天北京时间 16:40（UTC 08:40），周一到周五
-#    GitHub Actions 的 cron 用 UTC，且高峰期可能延迟 5-30 分钟，属正常现象
+# 1) 定时（cron 用 UTC，北京时间 = UTC+8），周一到周五共 4 个节点：
+#      11:50 (UTC 03:50)  上午收盘前预判
+#      14:30 (UTC 06:30)  下午盘中
+#      14:50 (UTC 06:50)  尾盘预判
+#      16:40 (UTC 08:40)  收盘后正式更新
+#    GitHub Actions 高峰期可能延迟 5-30 分钟，属正常现象
 # 2) 手动：Actions 页面点 Run workflow，用于首次验证或补跑
+# 3) 失败自愈：主流水线单次运行内失败自动重试 2 次（间隔 30 秒）；
+#    多个节点之间也构成天然重试链，前一个节点失败不影响后一个
 on:
   schedule:
-    - cron: '40 8 * * 1-5'
+    - cron: '50 3 * * 1-5'   # 北京时间 11:50
+    - cron: '30 6 * * 1-5'   # 北京时间 14:30
+    - cron: '50 6 * * 1-5'   # 北京时间 14:50
+    - cron: '40 8 * * 1-5'   # 北京时间 16:40
   workflow_dispatch:
 
 # 允许把更新后的数据缓存提交回仓库（增量更新的关键）
@@ -53,8 +62,25 @@ jobs:
                   print('WARN 数据源不可达:', u, repr(e))
           PY
 
-      - name: 执行 7 步更新流水线
-        run: python github_deploy/run_update.py
+      - name: 执行 7 步更新流水线（失败自动重试 2 次）
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            echo "===== 第 $attempt/3 次执行 ====="
+            python github_deploy/run_update.py
+            rc=$?
+            if [ $rc -eq 0 ]; then
+              echo "===== 执行成功 ====="
+              exit 0
+            fi
+            echo "===== 第 $attempt 次失败 (exit=$rc) ====="
+            if [ $attempt -lt 3 ]; then
+              echo "30 秒后自动重试..."
+              sleep 30
+            fi
+          done
+          echo "===== 3 次均失败，本次节点放弃，等待下一个定时节点 ====="
+          exit 1
 
       - name: 提交更新后的数据缓存回仓库
         run: |
