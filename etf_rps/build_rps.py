@@ -7,8 +7,11 @@ ETF RPS 趋势轮动看板 v1.0
 输出: etf_rps_dashboard.html (单文件, 数据内嵌, 离线可看)
 """
 import json, os, sys, time, urllib.request, urllib.error
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
+
+# 统一北京时间(UTC+8): 云端runner是UTC, 本机是本地时区, 都强制按北京时间
+BJ_TZ = timezone(timedelta(hours=8))
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, 'data')
@@ -107,7 +110,7 @@ def load_klines(codes, force=False):
             cache = json.load(open(KLINE_CACHE, encoding='utf-8'))
         except Exception:
             cache = {}
-    today = datetime.now().strftime('%Y-%m-%d')
+    today = datetime.now(BJ_TZ).strftime('%Y-%m-%d')
     need = [c for c in codes if force or c not in cache or
             not cache[c] or cache[c][-1]['d'] != today]
     print(f'[data] 共 {len(codes)} 只, 需拉取 {len(need)} 只')
@@ -137,7 +140,7 @@ def _patch_klines_realtime(cache, codes, batch=50):
     """腾讯批量实时接口覆盖当日K线(不动历史)。只覆盖最后一根且日期=今天。"""
     def sym(c):
         return ('sh' if c[0] == '5' else 'sz') + c
-    today = datetime.now().strftime('%Y-%m-%d')
+    today = datetime.now(BJ_TZ).strftime('%Y-%m-%d')
     rt = {}
     for i in range(0, len(codes), batch):
         chunk = codes[i:i + batch]
@@ -273,7 +276,7 @@ def main():
     # 交易日取全池最后日期的众数, 避免单只拉取失败(如 HTTP 501)时误回退到"今天"
     from collections import Counter
     _lasts = [v[-1]['d'] for v in klines.values() if v]
-    date = Counter(_lasts).most_common(1)[0][0] if _lasts else datetime.now().strftime('%Y-%m-%d')
+    date = Counter(_lasts).most_common(1)[0][0] if _lasts else datetime.now(BJ_TZ).strftime('%Y-%m-%d')
     history = load_history()
     history = build_snapshots(history, rps, date)
 
@@ -356,7 +359,8 @@ def main():
             if t not in mainlines: weekly.append('↓' + t)
 
     # 数据时间戳: 抓取时刻 + 是否盘中动态K线(未收盘)。date 为全池K线最新交易日众数。
-    now = datetime.now()
+    # 用北京时间(UTC+8), 与A股交易时段一致, 云端UTC runner也显示正确
+    now = datetime.now(BJ_TZ)
     fetched_at = now.strftime('%Y-%m-%d %H:%M:%S')
     _is_trade_time = (now.weekday() < 5 and
                       (now.hour * 60 + now.minute) >= 9 * 60 + 30 and
