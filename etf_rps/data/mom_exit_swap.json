@@ -1,0 +1,86 @@
+{
+  "note": "固定动量买入/执行/成本, 只换卖出条件; 2025-01-02~至今; 溢价5%; 成本已内含",
+  "results": {
+    "mom": {
+      "mode": "mom",
+      "cumulative": 440.33,
+      "mdd": -26.52,
+      "sharpe": 2.095,
+      "rounds": 51,
+      "winRate": 56.9,
+      "avgHold": 7.7,
+      "lastEquity": 5399205.27,
+      "startDate": "2025-01-02",
+      "endDate": "2026-12-10",
+      "days": 470,
+      "reasonCnt": {}
+    },
+    "rps": {
+      "mode": "rps",
+      "cumulative": 49.93,
+      "mdd": -38.41,
+      "sharpe": 0.719,
+      "rounds": 49,
+      "winRate": 38.8,
+      "avgHold": 7.8,
+      "lastEquity": 1498165.13,
+      "startDate": "2025-01-02",
+      "endDate": "2026-12-10",
+      "days": 470,
+      "reasonCnt": {
+        "轮动②": 25,
+        "轮动①": 35
+      }
+    },
+    "rps_dd6": {
+      "mode": "rps_dd6",
+      "cumulative": 64.28,
+      "mdd": -39.25,
+      "sharpe": 0.841,
+      "rounds": 34,
+      "winRate": 41.2,
+      "avgHold": 11.9,
+      "lastEquity": 1641612.93,
+      "startDate": "2025-01-02",
+      "endDate": "2026-12-10",
+      "days": 470,
+      "reasonCnt": {
+        "轮动①": 34
+      }
+    },
+    "rps_ma20": {
+      "mode": "rps_ma20",
+      "cumulative": 113.47,
+      "mdd": -41.36,
+      "sharpe": 1.096,
+      "rounds": 30,
+      "winRate": 43.3,
+      "avgHold": 13.9,
+      "lastEquity": 2133077.03,
+      "startDate": "2025-01-02",
+      "endDate": "2026-12-10",
+      "days": 470,
+      "reasonCnt": {
+        "轮动②": 30
+      }
+    },
+    "rps_momrisk": {
+      "mode": "rps_momrisk",
+      "cumulative": 49.93,
+      "mdd": -38.41,
+      "sharpe": 0.719,
+      "rounds": 49,
+      "winRate": 38.8,
+      "avgHold": 7.8,
+      "lastEquity": 1498165.13,
+      "startDate": "2025-01-02",
+      "endDate": "2026-12-10",
+      "days": 470,
+      "reasonCnt": {
+        "轮动②": 25,
+        "轮动①": 35,
+        "动量⑥": 1
+      }
+    }
+  }
+}

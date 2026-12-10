@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""RPS轮动买卖信号实时判定（只读展示层，不改执行口径、不动回测）。
+
+复用现役 engine_v2 的 RPS 截面 / 趋势分 / 净值溢价口径：
+- 买入：RPS20>95、RPS60>80、连续3日进RPS20前5、趋势分最高（溢价>5%剔除后顺延）
+- 卖出：持仓期最高价回撤≥6%（按收盘判定） 或 收盘价跌破MA20
+- 切换：卖出后才切换，持仓期间不另起买点
+
+输出 data/rotation_live_signals.json，不写任何回测缓存。
+"""
+import os, sys, json, time
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, BASE)
+import engine_v2 as EV
+
+OUT = os.path.join(EV.DATA, 'rotation_live_signals.json')
+
+
+def _names():
+    p = os.path.join(EV.DATA, 'etf_names_verified.json')
+    try:
+        d = json.load(open(p, encoding='utf-8'))
+        return {r['code']: r.get('tencent') or r.get('name') or r['code'] for r in d['rows']}
+    except Exception:
+        return {}
+
+
+def _dist_below(cur, thr):
+    """还需下跌多少百分比才跌破阈值。"""
+    if not cur or cur <= 0 or thr is None:
+        return None
+    return max(0.0, (cur - thr) / cur * 100)
+
+
+def _pct(v):
+    return '净值缺失' if v is None else '%+.2f%%' % v
+
+
+def main():
+    snaps = EV.load_snapshots()
+    rp_path = EV.REPLAY_CACHE
+    rp = json.load(open(rp_path, encoding='utf-8')) if os.path.exists(rp_path) else {}
+    names = _names()
+    last = snaps[-1] if snaps else None
+    date = last['date'] if last else rp.get('lastDate', '')
+    if not last:
+        print('[rotation_live] 无 RPS 截面，跳过')
+        return
+
+    # 与 backtest 同一口径：top5/top10/趋势分
+    top5, _top10, _order, trend = EV.precompute_trend(snaps)
+    codes = list(last['rps'].keys())
+
+    result = {
+        'date': date,
+        'generatedAt': time.strftime('%Y-%m-%d %H:%M:%S'),
+        'holding': None, 'buy': None, 'sells': [], 'anyTriggered': False,
+        'params': {
+            'r20Min': 95, 'r60Min': 80, 'streak5': 3,
+            'premium': EV.PREMIUM_THRESHOLD,
+            'ddLimit': 6.0, 'maPeriod': 20,
+            'switch': '卖出后才切换',
+        },
+    }
+
+    # ===== 当前持仓 + 卖出条件实时判定 =====
+    H = rp.get('holding')
+    holding_code = H.get('code') if H else None
+    if holding_code and holding_code != 'CASH':
+        code = holding_code
+        hname = names.get(code, H.get('name', code))
+        buy_date = H.get('buy', '')
+        start_i = next((i for i, s in enumerate(snaps) if s['date'] == buy_date), 0)
+        buy_px = H.get('buy_px') or 0
+        # 与 engine_v2 一致：峰值取持仓期内盘中最高价，回撤仍按今日收盘价判定
+        peak = max([buy_px] + [snaps[j].get('high', {}).get(code, 0)
+                               for j in range(start_i, len(snaps))])
+        cur = last['px'].get(code)
+        ma20 = last['ma20'].get(code)
+        ret = (cur / buy_px - 1) * 100 if buy_px and cur else 0.0
+        dd = (peak - cur) / peak * 100 if peak and cur else 0.0
+        can_sell = EV.is_t0(code, hname) or (len(snaps) - 1 > start_i)
+
+        trig_dd = bool(can_sell and peak > 0 and cur and dd >= 6.0)
+        dist_dd = max(0.0, 6.0 - dd)
+        trig_ma = bool(can_sell and ma20 is not None and cur and cur < ma20)
+        dist_ma = _dist_below(cur, ma20)
+
+        result['holding'] = {
+            'code': code, 'name': hname, 'buy': buy_date,
+            'buyPx': round(buy_px, 4), 'lastPx': cur,
+            'peak': round(peak, 4), 'retPct': round(ret, 2),
+            'ddPct': round(dd, 2), 'ma20': round(ma20, 4) if ma20 else None,
+            't0': bool(EV.is_t0(code, hname)), 'canSell': can_sell,
+        }
+
+        result['sells'] = [
+            {'id': '回撤6%', 'name': '持仓期最高价回撤 ≥ 6%', 'switched': True,
+             'streak': 0, 'need': 0, 'triggered': trig_dd,
+             'distPct': round(dist_dd, 2),
+             'cur': '回撤 %.2f%%' % dd, 'thr': '≥ 6%',
+             'distText': ('已触发（收盘回撤≥6%）' if trig_dd else
+                          ('T+1买入当日不可卖（T+0除外）' if not can_sell else
+                           '还需回落 %.2f%%（峰值 %.3f）' % (dist_dd, peak)))},
+            {'id': '跌破MA20', 'name': '收盘价 < MA20', 'switched': True,
+             'streak': 0, 'need': 0, 'triggered': trig_ma,
+             'distPct': round(dist_ma, 2) if dist_ma is not None else None,
+             'cur': ('%.3f' % cur if cur else '-'),
+             'thr': ('MA20=%.4f' % ma20 if ma20 else 'MA20缺失'),
+             'distText': ('已跌破 MA20' if trig_ma else
+                          ('T+1买入当日不可卖（T+0除外）' if not can_sell else
+                           ('还需跌 %.2f%% 破 MA20' % dist_ma if dist_ma is not None else 'MA20缺失')))},
+        ]
+        result['anyTriggered'] = any(s['triggered'] for s in result['sells'])
+
+    # ===== 买入条件实时判定 =====
+    # 与 engine_v2.build_replay 同一截面筛选：RPS20>95 / RPS60>80 / 连续3日进前5
+    qualified = []
+    for c in codes:
+        rv = last['rps'].get(c, {})
+        if rv.get('20', 0) <= 95 or rv.get('60', 0) <= 80:
+            continue
+        st5 = 0
+        for j in range(len(snaps) - 1, -1, -1):
+            if c in top5[j]:
+                st5 += 1
+            else:
+                break
+        if st5 >= 3:
+            qualified.append((c, trend[-1].get(c, 0), st5, rv))
+    qualified.sort(key=lambda x: (-x[1], x[0]))
+
+    # 溢价>5% 剔除后顺延，保持与回测一致
+    final = []
+    prem_map = {}
+    filtered = []
+    for c, score, st5, rv in qualified:
+        pp = EV.nav_premium(c, date, last['px'].get(c))
+        prem_map[c] = pp
+        if pp is not None and pp > EV.PREMIUM_THRESHOLD:
+            filtered.append({'code': c, 'name': names.get(c, c), 'premium': round(pp, 2)})
+            continue
+        final.append((c, score, st5, rv, pp))
+    selected = final[0] if final else None
+
+    P = rp.get('pending')
+    if P and P.get('code'):
+        bcode = P['code']
+        bname = P.get('name') or names.get(bcode, bcode)
+        r20 = P.get('sigR20') or 0
+        r60 = P.get('sigR60') or 0
+        st5 = P.get('sigStreak5') or 0
+        score = P.get('sigScore') or 0
+        pp = prem_map.get(bcode)
+        is_pending = True
+        verdict = '待买入 · 下一交易日开盘执行（T+1）'
+    elif selected:
+        bcode, score, st5, rv, pp = selected
+        bname = names.get(bcode, bcode)
+        r20, r60 = rv.get('20', 0), rv.get('60', 0)
+        is_pending = False
+        verdict = ('无新买入信号 · 当前持仓，卖出后才切换' if holding_code and holding_code != 'CASH'
+                   else '预判待买入 · 收盘确认后下一交易日开盘执行')
+    else:
+        bcode, bname, r20, r60, st5, score, pp = None, '', 0, 0, 0, 0, None
+        is_pending = False
+        verdict = '无合格买入候选'
+
+    rank = 1 if bcode else None
+    checks = []
+    if bcode:
+        checks = [
+            {'k': 'RPS20 > 95', 'pass': r20 > 95, 'cur': '%.1f' % r20, 'thr': '>95'},
+            {'k': 'RPS60 > 80', 'pass': r60 > 80, 'cur': '%.1f' % r60, 'thr': '>80'},
+            {'k': '连续3日进RPS20前5', 'pass': st5 >= 3, 'cur': '%d天' % st5, 'thr': '≥3天'},
+            {'k': '趋势分最高 / 溢价顺延', 'pass': bool(selected and selected[0] == bcode),
+             'cur': ('第%d名 · 分%.1f' % (rank, score)), 'thr': '第1名'},
+            {'k': '溢价 ≤ %.0f%%' % EV.PREMIUM_THRESHOLD,
+             'pass': pp is None or pp <= EV.PREMIUM_THRESHOLD,
+             'cur': _pct(pp), 'thr': '≤%.0f%%' % EV.PREMIUM_THRESHOLD},
+            {'k': '执行时点', 'pass': True,
+             'cur': 'T+1开盘' if is_pending else '待收盘确认', 'thr': 'T日确认→T+1开盘'},
+        ]
+
+    result['buy'] = {
+        'code': bcode, 'name': bname, 'rank': rank,
+        'r20': round(r20, 1), 'r60': round(r60, 1), 'streak5': st5,
+        'score': round(score, 1), 'premium': round(pp, 2) if pp is not None else None,
+        'allPass': all(c['pass'] for c in checks) if checks else False,
+        'isPending': is_pending, 'isHolding': bool(holding_code and holding_code != 'CASH'),
+        'verdict': verdict, 'checks': checks,
+        'filtered': filtered,
+    }
+
+    json.dump(result, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    print('[rotation_live] 写出', OUT)
+    print('  日期', date, '| 持仓', holding_code or 'CASH',
+          '| 截面第一', bcode, '| 卖出触发', result['anyTriggered'])
+    for s in result['sells']:
+        print('   %s %-22s 触发=%s 距%s%%' % (s['id'], s['name'], s['triggered'], s['distPct']))
+
+
+if __name__ == '__main__':
+    main()

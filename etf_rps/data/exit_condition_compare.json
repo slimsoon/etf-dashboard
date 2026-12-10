@@ -1,0 +1,120 @@
+{
+ "rps": {
+  "mode": "rps",
+  "desc": "轮动现役: 回撤6%(盘中最高)/跌破MA20",
+  "cost_bps": 0,
+  "cumulative": 329.5,
+  "mdd": -36.0,
+  "sharpe": 1.897,
+  "rounds": 56,
+  "winRate": 55.4,
+  "holdRatio": 82.1,
+  "avgDays": 6.4,
+  "reasonCnt": {
+   "跌破MA20": 18,
+   "回撤6%": 38
+  }
+ },
+ "mom_risk": {
+  "mode": "mom_risk",
+  "desc": "动量仅风控: 止损8% + 移动止盈5%/4%",
+  "cost_bps": 0,
+  "cumulative": 180.0,
+  "mdd": -24.8,
+  "sharpe": 1.572,
+  "rounds": 20,
+  "winRate": 70.0,
+  "holdRatio": 93.4,
+  "avgDays": 20.7,
+  "reasonCnt": {
+   "风控7": 15,
+   "风控6": 5
+  }
+ },
+ "mom_trend": {
+  "mode": "mom_trend",
+  "desc": "动量仅趋势相对: 连续2日(MA20/MA60/20日涨幅/排名/评分)",
+  "cost_bps": 0,
+  "cumulative": 141.2,
+  "mdd": -35.8,
+  "sharpe": 1.249,
+  "rounds": 36,
+  "winRate": 44.4,
+  "holdRatio": 88.5,
+  "avgDays": 11.5,
+  "reasonCnt": {
+   "相对4": 27,
+   "趋势1": 9
+  }
+ },
+ "mom_all": {
+  "mode": "mom_all",
+  "desc": "动量全套7条",
+  "cost_bps": 0,
+  "cumulative": 229.3,
+  "mdd": -32.7,
+  "sharpe": 1.563,
+  "rounds": 55,
+  "winRate": 47.3,
+  "holdRatio": 82.6,
+  "avgDays": 7.0,
+  "reasonCnt": {
+   "风控7": 15,
+   "风控6": 6,
+   "相对4": 26,
+   "趋势2": 1,
+   "趋势1": 7
+  }
+ },
+ "rps_cost25": {
+  "mode": "rps",
+  "desc": "轮动现役: 回撤6%(盘中最高)/跌破MA20",
+  "cost_bps": 2.5,
+  "cumulative": 323.4,
+  "mdd": -36.1,
+  "sharpe": 1.881,
+  "rounds": 56,
+  "winRate": 55.4,
+  "holdRatio": 82.1,
+  "avgDays": 6.4,
+  "reasonCnt": {
+   "跌破MA20": 18,
+   "回撤6%": 38
+  }
+ },
+ "mom_risk_cost25": {
+  "mode": "mom_risk",
+  "desc": "动量仅风控: 止损8% + 移动止盈5%/4%",
+  "cost_bps": 2.5,
+  "cumulative": 178.5,
+  "mdd": -24.9,
+  "sharpe": 1.565,
+  "rounds": 20,
+  "winRate": 70.0,
+  "holdRatio": 93.4,
+  "avgDays": 20.7,
+  "reasonCnt": {
+   "风控7": 15,
+   "风控6": 5
+  }
+ },
+ "mom_all_cost25": {
+  "mode": "mom_all",
+  "desc": "动量全套7条",
+  "cost_bps": 2.5,
+  "cumulative": 224.7,
+  "mdd": -32.9,
+  "sharpe": 1.547,
+  "rounds": 55,
+  "winRate": 47.3,
+  "holdRatio": 82.6,
+  "avgDays": 7.0,
+  "reasonCnt": {
+   "风控7": 15,
+   "风控6": 6,
+   "相对4": 26,
+   "趋势2": 1,
+   "趋势1": 7
+  }
+ }
+}

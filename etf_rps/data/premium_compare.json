@@ -1,0 +1,74 @@
+[
+ {
+  "label": "基准196只(无513310)",
+  "cumulative": 192.9,
+  "cumulativeSafe": 193.2,
+  "maxDrawdown": -31.9,
+  "rounds": 75,
+  "winRate": 52.0,
+  "avgDays": 4.7,
+  "n513": 0,
+  "r513": [],
+  "t513": []
+ },
+ {
+  "label": "加入513310·市价RPS",
+  "cumulative": 62.6,
+  "cumulativeSafe": 63.2,
+  "maxDrawdown": -34.4,
+  "rounds": 64,
+  "winRate": 46.9,
+  "avgDays": 5.0,
+  "n513": 0,
+  "r513": [],
+  "t513": []
+ },
+ {
+  "label": "加入513310·净值RPS",
+  "cumulative": 99.2,
+  "cumulativeSafe": 99.5,
+  "maxDrawdown": -34.4,
+  "rounds": 70,
+  "winRate": 51.4,
+  "avgDays": 5.0,
+  "n513": 0,
+  "r513": [],
+  "t513": []
+ },
+ {
+  "label": "加入513310·溢价>3%禁买",
+  "cumulative": 205.3,
+  "cumulativeSafe": 205.7,
+  "maxDrawdown": -31.9,
+  "rounds": 71,
+  "winRate": 52.1,
+  "avgDays": 4.9,
+  "n513": 0,
+  "r513": [],
+  "t513": []
+ },
+ {
+  "label": "加入513310·溢价>5%禁买",
+  "cumulative": 205.3,
+  "cumulativeSafe": 205.7,
+  "maxDrawdown": -31.9,
+  "rounds": 71,
+  "winRate": 52.1,
+  "avgDays": 4.9,
+  "n513": 0,
+  "r513": [],
+  "t513": []
+ },
+ {
+  "label": "加入513310·溢价>10%禁买",
+  "cumulative": 182.9,
+  "cumulativeSafe": 183.4,
+  "maxDrawdown": -31.9,
+  "rounds": 71,
+  "winRate": 50.7,
+  "avgDays": 4.9,
+  "n513": 0,
+  "r513": [],
+  "t513": []
+ }
+]

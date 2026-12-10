@@ -1,0 +1,52 @@
+{
+  "A 本地基准(日内高/开盘买/逐日)": {
+    "trade_eq": 44.3,
+    "daily_eq": 49.1,
+    "rounds": 68,
+    "avgDays": 5.3,
+    "winRate": 42.6,
+    "bigWins": 3,
+    "best": 55.01,
+    "worst": -15.59
+  },
+  "B 改收盘高作回撤基准": {
+    "trade_eq": 31.7,
+    "daily_eq": 36.1,
+    "rounds": 54,
+    "avgDays": 7.0,
+    "winRate": 42.6,
+    "bigWins": 4,
+    "best": 45.13,
+    "worst": -12.48
+  },
+  "C 改T+1收盘买": {
+    "trade_eq": 23.8,
+    "daily_eq": 27.4,
+    "rounds": 68,
+    "avgDays": 5.3,
+    "winRate": 36.8,
+    "bigWins": 3,
+    "best": 54.33,
+    "worst": -11.49
+  },
+  "D 收盘高+收盘买": {
+    "trade_eq": 44.1,
+    "daily_eq": 48.3,
+    "rounds": 52,
+    "avgDays": 7.3,
+    "winRate": 36.5,
+    "bigWins": 3,
+    "best": 44.49,
+    "worst": -10.77
+  },
+  "E 收盘高+开盘买+高开1%过滤": {
+    "trade_eq": 77.4,
+    "daily_eq": 83.3,
+    "rounds": 49,
+    "avgDays": 7.5,
+    "winRate": 42.9,
+    "bigWins": 4,
+    "best": 45.13,
+    "worst": -12.5
+  }
+}

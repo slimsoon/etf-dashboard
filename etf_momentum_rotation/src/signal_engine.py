@@ -1,0 +1,89 @@
+# -*- coding: utf-8 -*-
+"""信号引擎：T日收盘生成平仓/开仓信号（严格无未来函数）。
+持有股票ETF只查平仓；空仓持币时只查开仓；风控优先于趋势。
+"""
+from common import load_config
+from premium_filter import PremiumFilter
+
+
+class SignalEngine:
+    def __init__(self, cfg=None, dm=None):
+        self.cfg = cfg or load_config()
+        self.ex = self.cfg['exit']
+        # 高溢价过滤：dm缺失时保持旧行为（兼容隔离实验脚本）
+        self.pf = PremiumFilter(self.cfg, dm) if dm is not None else None
+
+    def check_exits(self, code, date, dm, ie, position, rank_map):
+        """检查持仓股票ETF的平仓条件。返回 (触发?, 触发原因列表)。
+        position: {code, buy_date, buy_price, peak_close, max_gain, consecutive}
+        """
+        reasons = []
+        ind = ie.calc(code, date)
+        if not ind:
+            return False, ['指标缺失']
+        p, ma20, ma60 = ind['price'], ind['ma20'], ind['ma60']
+        p20 = ie._close_at(code, date, self.cfg['indicators']['N'])
+
+        # 条件1-5：连续2日确认（用position里的连续计数器，由调用方逐日更新）
+        cons = position.consecutive
+
+        def streak(key, cond):
+            if cond:
+                cons[key] = cons.get(key, 0) + 1
+            else:
+                cons[key] = 0
+            return cons[key]
+
+        need = self.ex['consecutive_days']
+        conds = self.ex['conditions']
+        # 计数器始终更新（保证开关重新打开时状态准确），布尔开关只控制是否触发平仓
+        n_below = streak('below_ma20', p < ma20)
+        if conds['price_below_ma20'] and n_below >= need:
+            reasons.append(f'趋势1:连续{need}日收盘<MA20')
+        n_ma = streak('ma20_below_ma60', ma20 < ma60)
+        if conds['ma20_below_ma60'] and n_ma >= need:
+            reasons.append(f'趋势2:连续{need}日MA20<MA60')
+        n_ret = streak('ret20_neg', p20 is not None and p / p20 - 1 < 0)
+        if conds['return20_below_zero'] and n_ret >= need:
+            reasons.append(f'趋势3:连续{need}日20日涨幅<0')
+        rank = rank_map.get(code, {}).get('rank', 999)
+        out_top = self.ex['conditions']['rank_out_of_top']
+        if streak('rank_out', rank > out_top) >= need:
+            reasons.append(f'相对4:连续2日排名跌出前{out_top}')
+        score = rank_map.get(code, {}).get('score', 0)
+        if streak('score_low', score < self.ex['conditions']['score_below']) >= need:
+            reasons.append(f"相对5:连续2日评分<{self.ex['conditions']['score_below']}")
+
+        # 风控条件（独立，无需连续2日，优先级高）
+        buy_px = position.buy_price
+        ret = p / buy_px - 1
+        if ret <= self.ex['stop_loss']:
+            reasons.append(f"风控6:固定止损{ret*100:.1f}%≤{self.ex['stop_loss']*100:.0f}%")
+        tt = self.ex['trailing_take_profit']
+        peak = max(position.peak_close or buy_px, p)
+        position.peak_close = peak
+        if peak / buy_px - 1 >= tt['trigger_gain'] and p / peak - 1 <= -tt['drawdown']:
+            reasons.append(f"风控7:移动止盈(浮盈曾达{tt['trigger_gain']*100:.0f}%,回撤{(p/peak-1)*100:.1f}%)")
+        return len(reasons) > 0, reasons
+
+    def find_entry(self, rank_map, ie, date):
+        """T日收盘：按评分降序找第一个过绝对动量+评分≥75的ETF。
+        返回 (code, ind) 或 (None, None)。"""
+        ordered = sorted(rank_map.items(), key=lambda kv: (-kv[1]['score'], -kv[1]['m1'], kv[0]))
+        for code, ind in ordered:
+            if not ie.passes_absolute(ind, code, date):
+                continue
+            if self.pf is not None:
+                high, prem = self.pf.is_high(code, date)
+                if high:
+                    self.pf.blocked.append({
+                        'date': date, 'code': code,
+                        'premium': round(prem, 2),
+                        'score': ind.get('score'),
+                    })
+                    # 溢价>阈值：剔除该候选，按评分顺延下一个合格ETF
+                    if self.pf.action == 'stay_cash':
+                        return None, None
+                    continue
+            return code, ind
+        return None, None

@@ -1,0 +1,158 @@
+# ============================================================
+# ETF中短期动量轮动系统 V1.1 - 统一参数配置
+# 所有参数集中管理；基准参数冻结，本阶段不做参数优化。
+# 修改本文件即可改参数，代码不得硬编码参数。
+# ============================================================
+
+version: "V1.1"
+frozen: true  # 策略规则冻结，禁止改核心理念
+
+# ---------- 数据与回测区间 ----------
+data:
+  source: "kline_long"          # long=新浪不复权+fix_split；cache=腾讯qfq(历史不足)
+  source_file: "../etf_rps/data/kline_long.json"
+  universe_file: "../etf_rps/data/codes.json"
+  names_file: "../etf_rps/data/etf_names_verified.json"
+  defensive_file: null              # 已改为空仓持币，不再使用银华日利
+  start_date: "2025-01-02"      # 用户指定起点；滚动池下此日约113只已满足120日
+  end_date: null                # null=最新完整交易日
+  adjustment_method: "fix_split (自研: |日涨跌|>20% 归一化历史价)"
+  adjustment_note: "138只起始日均为2024-01-16(数据源统一截断)，非真实上市日；不得声称执行真实上市日过滤"
+  turnover_estimate: "v * close"   # 成交额缺口：用成交量×收盘价估算
+  turnover_note: "etf_turnover.json的amt20为2026-12-08单日截面(未来数据)，不用于历史回测"
+
+# ---------- ETF池 ----------
+universe:
+  csv: "config/etf_universe.csv"
+  defensive_code: null          # 空仓=现金，不买卖511880
+  defensive_is_tradable: false  # 已停用防御ETF
+  listing_min_days: 120         # 数据第120根K线入池（非真实上市日，见data.note）
+  liquidity_min_amount: 30000000  # 20日平均成交额下限(元)，用v*close估算
+  liquidity_window: 20
+
+# ---------- 五指标参数 ----------
+indicators:
+  N: 20
+  M: 60
+  A: 5
+  ma_type: "SMA"
+  weights:
+    momentum1: 0.30
+    momentum2: 0.15
+    momentum3: 0.10
+    momentum4: 0.30
+    momentum5: 0.15
+  weight_sum_check: 1.00
+
+# ---------- 横截面评分 ----------
+ranking:
+  percentile_method: "average"   # 并列取平均排名
+  percentile_formula: "(rank - 1) / (N - 1) * 100"
+  min_pool_size: 10              # 池<10只不评分（避免百分位失真）
+  tie_break_1: "momentum1"       # 评分相同→20日涨幅高者优先
+  tie_break_2: "code_asc"        # 仍相同→代码升序（保证可复现）
+  cross_section_per_day: true    # 每日独立横截面，不跨日混排
+
+# ---------- 开仓条件 ----------
+entry:
+  min_score: 75
+  absolute_momentum:
+    m1_20d_return_gt: 0.0
+    m2_price_gt_ma20: true
+    m3_ma20_gt_ma60: true
+    m4_price_gt_ma20_ago: true
+    m5_ma20_gt_ma60_ago: true
+  scan_order: "score_desc"       # 从评分最高往下找第一个合格ETF
+  all_fail_action: "hold_cash"
+
+# ---------- 高溢价过滤（2026-12-10落地，隔离试算验证后启用） ----------
+# 溢价率 = T日收盘价 / T日单位净值 - 1；净值缺失不过滤。
+# 主口径 same：T日单位净值近似盘中IOPV（实盘以交易软件实时溢价率为准）。
+# lag1：严格用T-1已公布净值，无前视但信号滞后；如切换需同步更新看板说明。
+premium_filter:
+  enabled: true
+  threshold: 0.05                # 溢价>5%剔除（2025-01~2026-12试算：累计320.86% vs 基准209.53%）
+  nav_date: "same"
+  nav_source_file: "../etf_rps/data/nav_all.json"
+  on_missing_nav: "allow"        # 无净值数据时不误杀
+  action: "skip_to_next"         # 剔除后按评分顺延下一个合格ETF
+
+# ---------- 平仓条件 ----------
+exit:
+  consecutive_days: 2            # 条件1-5连续确认天数
+  conditions:
+    price_below_ma20: true
+    ma20_below_ma60: true
+    return20_below_zero: true
+    rank_out_of_top: 3
+    score_below: 65
+  stop_loss: -0.08               # 固定止损，独立触发（无需连续2日）
+  trailing_take_profit:
+    trigger_gain: 0.05           # 浮盈曾达5%
+    drawdown: 0.04               # 从最高持仓收盘价回撤4%（8%→6%→4%；2026-12-10在含溢价过滤基准上试算：6%→4%收益+104.6pt/回撤改善1.72pt/夏普+0.236/负季度少1个，4起点全正）
+    reference: "highest_holding_close"  # 统一最高收盘价，不用盘中最高价
+  risk_first: true               # 风控条件优先级高于普通趋势条件
+
+# ---------- 交易执行 ----------
+execution:
+  signal_time: "T_close"
+  execute_time: "T+1_open"
+  use_next_day_close: false      # 禁止用T+1收盘成交
+  commission_rate: 0.00025       # 万2.5
+  commission_min: 5.0            # 最低5元
+  stamp_tax: 0.0                 # ETF免印花税
+  slippage: 0.0005               # 0.05%
+  price_missing_action: "skip_and_log"   # 开盘价缺失→放弃并记录
+  suspended_action: "skip_and_log"       # 停牌→放弃并记录
+  limit_up_down_action: "skip_and_log"   # 涨跌停无法成交→放弃并记录
+  insufficient_volume_action: "skip_and_log"
+  allow_negative_cash: false
+  allow_over_asset: false
+
+# ---------- 状态机与冷却期 ----------
+state_machine:
+  states:
+    - HOLD_RISK_ETF
+    - CASH
+    - EXIT_PENDING
+    - RISK_ENTRY_PENDING
+    - EXECUTION_FAILED
+  no_same_day_switch: true       # 禁止同日股票ETF间直接换仓
+  cooldown_days: 1               # 完整交易日
+  cooldown_rule: "卖出日T+1不计；T+2为完整冷却日禁止买回；T+3恢复资格"
+  calendar: "trading_days"       # 用交易日历，不用自然日
+
+# ---------- 资金 ----------
+capital:
+  initial: 1000000.0
+  position_pct: 1.0              # 100%单ETF
+  annual_trading_days: 252
+
+# ---------- 绩效 ----------
+performance:
+  risk_free_rate: 0.02
+  annualization_factor: 252
+  benchmark: "现金（空仓零收益）"   # 基准
+
+# ---------- 待确认项（沿用审查建议默认值，不隐藏假设） ----------
+pending_assumptions:
+  - id: A2
+    item: "百分位算法"
+    adopted: "(rank-1)/(N-1)*100，并列取平均"
+    source: "V1.1审查建议默认值"
+  - id: A4
+    item: "年化口径"
+    adopted: "rf=2%，年化因子√252，日收益序列"
+    source: "V1.1审查建议默认值"
+  - id: A6
+    item: "交易成本"
+    adopted: "佣金万2.5最低5元，滑点0.05%，免印花税"
+    source: "V1.1审查建议默认值"
+  - id: T2
+    item: "复权基准"
+    adopted: "long源自研fix_split，标注基准日=数据抓取日"
+    source: "数据审计决策(用户拍板)"
+  - id: D1
+    item: "成交额缺口"
+    adopted: "v×close估算，报告披露"
+    source: "数据审计决策(用户拍板)"

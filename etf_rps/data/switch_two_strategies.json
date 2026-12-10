@@ -1,0 +1,86 @@
+{
+ "轮动策略": {
+  "sell": {
+   "mode": "sell",
+   "gap": 0,
+   "cost_bps": 0,
+   "cumulative": 329.5,
+   "mdd": -36.0,
+   "rounds": 56,
+   "switches": 0,
+   "winRate": 55.4,
+   "holdRatio": 82.1,
+   "avgDays": 6.4,
+   "costDragPct": 0.0
+  },
+  "switch+0": {
+   "mode": "switch",
+   "gap": 0,
+   "cost_bps": 0,
+   "cumulative": 342.3,
+   "mdd": -36.8,
+   "rounds": 77,
+   "switches": 17,
+   "winRate": 45.5,
+   "holdRatio": 78.3,
+   "avgDays": 4.8,
+   "costDragPct": 0.0
+  },
+  "switch+10": {
+   "mode": "switch",
+   "gap": 10,
+   "cost_bps": 0,
+   "cumulative": 325.9,
+   "mdd": -36.8,
+   "rounds": 77,
+   "switches": 17,
+   "winRate": 45.5,
+   "holdRatio": 78.3,
+   "avgDays": 4.8,
+   "costDragPct": 0.0
+  },
+  "switch+30": {
+   "mode": "switch",
+   "gap": 30,
+   "cost_bps": 0,
+   "cumulative": 332.1,
+   "mdd": -36.8,
+   "rounds": 75,
+   "switches": 16,
+   "winRate": 44.0,
+   "holdRatio": 78.7,
+   "avgDays": 4.6,
+   "costDragPct": 0.0
+  }
+ },
+ "动量轮动": {
+  "sell": {
+   "cumulative": 440.3,
+   "mdd": -26.5,
+   "rounds": 52,
+   "switches": 0,
+   "days": 470
+  },
+  "switch": {
+   "cumulative": 232.1,
+   "mdd": -34.1,
+   "rounds": 90,
+   "switches": 72,
+   "days": 470
+  },
+  "switch+10": {
+   "cumulative": 400.2,
+   "mdd": -26.5,
+   "rounds": 55,
+   "switches": 9,
+   "days": 470
+  },
+  "switch+30": {
+   "cumulative": 440.3,
+   "mdd": -26.5,
+   "rounds": 52,
+   "switches": 0,
+   "days": 470
+  }
+ }
+}

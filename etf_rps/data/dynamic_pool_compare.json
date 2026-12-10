@@ -1,0 +1,50 @@
+[
+ {
+  "label": "固定196只(基准)",
+  "cumulative": 192.9,
+  "cumulativeSafe": 193.2,
+  "maxDrawdown": -31.9,
+  "maxDrawdownSafe": -31.8,
+  "rounds": 75,
+  "winRate": 52.0,
+  "avgDays": 4.7,
+  "poolDates": 468,
+  "avgPool": 196
+ },
+ {
+  "label": "动态Top100·每月换池",
+  "cumulative": 33.0,
+  "cumulativeSafe": 33.1,
+  "maxDrawdown": -36.8,
+  "maxDrawdownSafe": -36.8,
+  "rounds": 75,
+  "winRate": 45.3,
+  "avgDays": 4.7,
+  "poolDates": 468,
+  "avgPool": 101.0
+ },
+ {
+  "label": "动态Top150·每月换池",
+  "cumulative": 99.4,
+  "cumulativeSafe": 99.6,
+  "maxDrawdown": -39.2,
+  "maxDrawdownSafe": -39.2,
+  "rounds": 79,
+  "winRate": 45.6,
+  "avgDays": 4.5,
+  "poolDates": 468,
+  "avgPool": 151.0
+ },
+ {
+  "label": "动态Top100·每日换池",
+  "cumulative": 47.9,
+  "cumulativeSafe": 48.1,
+  "maxDrawdown": -41.7,
+  "maxDrawdownSafe": -41.6,
+  "rounds": 79,
+  "winRate": 44.3,
+  "avgDays": 4.5,
+  "poolDates": 468,
+  "avgPool": 101
+ }
+]
