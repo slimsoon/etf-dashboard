@@ -322,6 +322,10 @@ def main():
     top12 = rows[:12]
     theme_cnt = Counter(r['theme'] for r in top12)
     mainlines = [t for t, _ in theme_cnt.most_common(3)]
+    # 每个主线的成分ETF(前12内), 用于说清"其他"等兜底分类
+    mainline_members = {}
+    for t in mainlines:
+        mainline_members[t] = [{'code': r['code'], 'name': r['name']} for r in top12 if r['theme'] == t]
 
     # 短线共振候选
     resonance = [r for r in rows if r['rps'].get(3,0)>=90 and r['rps'].get(5,0)>=85 and r['rps'].get(10,0)>=80]
@@ -342,7 +346,8 @@ def main():
         avg = round(sum(r['rps'].get(20,0) for r in rows[:40] if r['theme']==t)/cnt, 1)
         tmap.append({'theme': t, 'count': cnt, 'avgRps20': avg, 'width': round(cnt/40*100)})
 
-    # 主线变化
+    # 主线变化: 对比上一交易日主线前三, 逐条给出方向
+    # 箭头规则(沿用A股涨红跌绿): ↑红色=新晋/排名上升, ↓绿色=跌出/排名下降, →灰色=仍在且排名不变
     prev_main = None
     for h in reversed(history[:-1]):
         snap = h.get('snap', {})
@@ -353,10 +358,23 @@ def main():
             break
     weekly = []
     if prev_main:
+        # 今日主线: 逐个标注方向
         for t in mainlines:
-            if t not in prev_main: weekly.append('↑' + t)
+            if t not in prev_main:
+                weekly.append({'t': t, 'dir': 'new'})          # 新晋前三 -> 红↑
+            else:
+                now_i, prev_i = mainlines.index(t), prev_main.index(t)
+                if now_i < prev_i: weekly.append({'t': t, 'dir': 'up'})     # 排名上升 -> 红↑
+                elif now_i > prev_i: weekly.append({'t': t, 'dir': 'down'}) # 排名下降 -> 绿↓
+                else: weekly.append({'t': t, 'dir': 'flat'})                # 排名不变 -> 灰→
+        # 昨日在前三、今日跌出
         for t in prev_main:
-            if t not in mainlines: weekly.append('↓' + t)
+            if t not in mainlines:
+                weekly.append({'t': t, 'dir': 'out'})          # 跌出前三 -> 绿↓
+    else:
+        # 无上一交易日快照: 今日主线按"持平"展示, 不再显示空泛的"无变化"
+        for t in mainlines:
+            weekly.append({'t': t, 'dir': 'flat'})
 
     # 数据时间戳: 抓取时刻 + 是否盘中动态K线(未收盘)。date 为全池K线最新交易日众数。
     # 用北京时间(UTC+8), 与A股交易时段一致, 云端UTC runner也显示正确
@@ -396,11 +414,14 @@ def main():
             'positionRule': '仓位按市场温度分档：≥88 为 90%，74-87 为 70%，58-73 为 30%，低于 58 为空仓观察',
         },
         'decision': {
-            'mainlines': mainlines, 'action': action, 'position': pos, 'risk': risk,
+            'mainlines': mainlines, 'mainlineMembers': mainline_members,
+            'action': action, 'position': pos, 'risk': risk,
             'topName': rows[0]['name'] if rows else '', 'topStreak': rows[0]['streak'] if rows else 0,
             'shortTermMainlines': short_themes,
             'weeklyChanges': weekly,
-            'mainlineRule': '中期主线按 RPS20 前 12 的主题聚合',
+            'prevMainlines': prev_main or [],
+            'mainlineRule': '中期主线按 RPS20 前 12 的主题聚合；主题按 ETF 名称关键词归类，非申万行业；“其他”为未命中关键词的兜底类',
+            'mainlineChangeRule': '箭头对比上一交易日主线前三：红↑=新晋/排名上升，绿↓=跌出/排名下降，灰→=仍在前三且排名不变',
             'shortTermRule': '短线异动主线按 RPS3/5/10 共振候选中 RPS3 领先的不同主题取前三',
         },
         'earlyAlerts': {
@@ -749,6 +770,13 @@ h1{font-size:26px;margin:0;font-weight:800}
 .tag.b{background:#eff6ff;border-color:#bfdbfe;color:var(--blue)}
 .tag.g{background:#ecfdf5;border-color:#a7f3d0;color:var(--green)}
 .tag.y{background:#fffbeb;border-color:#fde68a;color:var(--gold)}
+.tag.n{background:#f4f4f5;border-color:#e4e4e7;color:var(--muted)}
+.ml-tags .tag{cursor:help}
+.ml-members{font-size:11px;color:var(--muted);line-height:1.7;margin-top:5px}
+.ml-members b{color:var(--ink)}
+.ml-members .fallback{color:var(--gold)}
+.chg-tag{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:700;cursor:help}
+.chg-tag .arw{font-size:14px;font-weight:900;line-height:1}
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .tab{padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-size:12px;font-weight:700;color:var(--muted)}
 .tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -1209,11 +1237,31 @@ document.getElementById('cards').innerHTML=`
 <div class="card"><div class="lab">风险等级</div><div class="big" style="font-size:20px">${M.risk}</div><div class="sub">RPS80+ ${M.count80} / RPS50+ ${M.count50}</div></div>`;
 
 const DE=D.decision;
+const CHG_DIR={
+  new:  {a:'↑',c:'var(--red)',   label:'新晋前三'},
+  up:   {a:'↑',c:'var(--red)',   label:'名次上升'},
+  down: {a:'↓',c:'var(--green)', label:'名次下降'},
+  out:  {a:'↓',c:'var(--green)', label:'跌出前三'},
+  flat: {a:'→',c:'var(--muted)', label:'排名不变'},
+};
+const ML_MEM=DE.mainlineMembers||{};
+const mlMembersHtml=DE.mainlines.map(t=>{
+  const ms=ML_MEM[t]||[];
+  const detail=ms.map(x=>x.name).join('、')||'（无成分明细）';
+  const other=(t==='其他')?' <span class="fallback">[未命中任何主题关键词，归入此类]</span>':'';
+  return `<div><b>${t}</b>：${detail}${other}</div>`;
+}).join('');
+const chgHtml=(DE.weeklyChanges||[]).map(x=>{
+  const d=CHG_DIR[x.dir]||CHG_DIR.flat;
+  return `<span class="chg-tag" title="对比上一交易日：${d.label}">${x.t}<b class="arw" style="color:${d.c}">${d.a}</b></span>`;
+}).join('');
+const prevLine=(DE.prevMainlines||[]).length?`对比 ${DE.prevMainlines.join('、')}`:'对比上一交易日';
 document.getElementById('decision').innerHTML=`
-<div style="margin-bottom:10px"><b style="font-size:13px">中期主线</b> <div class="tags" style="margin-top:6px">${DE.mainlines.map((t,i)=>`<span class="tag">${i+1}. ${t}</span>`).join('')}</div></div>
+<div style="margin-bottom:10px"><b style="font-size:13px">中期主线</b> <div class="tags ml-tags" style="margin-top:6px">${DE.mainlines.map((t,i)=>`<span class="tag" title="成分见下方">${i+1}. ${t}</span>`).join('')}</div>
+<div class="ml-members">${mlMembersHtml}</div></div>
 <div style="margin-bottom:10px"><b style="font-size:13px">短线异动</b> <div class="tags" style="margin-top:6px">${DE.shortTermMainlines.map(t=>`<span class="tag b">${t}</span>`).join('')||'<span style="color:var(--muted);font-size:12px">暂无</span>'}</div></div>
-<div style="margin-bottom:10px"><b style="font-size:13px">主线变化</b> <div class="tags" style="margin-top:6px">${(DE.weeklyChanges||[]).map(t=>`<span class="tag ${t[0]==='↑'?'g':'y'}">${t}</span>`).join('')||'<span style="color:var(--muted);font-size:12px">无变化</span>'}</div></div>
-<div class="note">${DE.mainlineRule}<br>${DE.shortTermRule}<br>${M.statusRule}<br>${M.positionRule}</div>`;
+<div style="margin-bottom:10px"><b style="font-size:13px">主线变化</b> <span style="color:var(--muted);font-size:11px">${prevLine}</span> <div class="tags" style="margin-top:6px">${chgHtml||'<span style="color:var(--muted);font-size:12px">无变化</span>'}</div></div>
+<div class="note">${DE.mainlineRule}<br>${DE.mainlineChangeRule}<br>${DE.shortTermRule}<br>${M.statusRule}<br>${M.positionRule}</div>`;
 
 function alertBox(title,items,rule,clsName){
   return `<div class="alert-box"><h3>${title}</h3>${items.map(r=>{
