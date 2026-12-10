@@ -10,6 +10,10 @@
 输出 data/rotation_live_signals.json，不写任何回测缓存。
 """
 import os, sys, json, time
+from datetime import datetime, timezone, timedelta
+
+# 统一北京时间(UTC+8): 云端UTC runner需显式转, 与A股时段一致
+BJ_TZ = timezone(timedelta(hours=8))
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE)
@@ -55,7 +59,7 @@ def main():
 
     result = {
         'date': date,
-        'generatedAt': time.strftime('%Y-%m-%d %H:%M:%S'),
+        'generatedAt': datetime.now(BJ_TZ).strftime('%Y-%m-%d %H:%M:%S'),
         'holding': None, 'buy': None, 'sells': [], 'anyTriggered': False,
         'params': {
             'r20Min': 95, 'r60Min': 80, 'streak5': 3,

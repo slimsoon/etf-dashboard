@@ -8,6 +8,10 @@
 输出 data/live_signals.json 供看板展示。只读，不写任何回测CSV。
 """
 import os, sys, json, csv, time
+from datetime import datetime, timezone, timedelta
+
+# 统一北京时间(UTC+8): 云端UTC runner需显式转, 与A股时段一致
+BJ_TZ = timezone(timedelta(hours=8))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -101,7 +105,7 @@ def main():
     N = cfg['indicators']['N']
     tt = ex['trailing_take_profit']
 
-    result = {'date': last_date, 'generatedAt': time.strftime('%Y-%m-%d %H:%M:%S'),
+    result = {'date': last_date, 'generatedAt': datetime.now(BJ_TZ).strftime('%Y-%m-%d %H:%M:%S'),
               'holding': H, 'buy': None, 'sells': [], 'params': {
                   'need': need, 'stopLoss': ex['stop_loss'],
                   'trigGain': tt['trigger_gain'], 'drawdown': tt['drawdown'],

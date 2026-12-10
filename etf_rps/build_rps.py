@@ -366,14 +366,26 @@ def main():
                       (now.hour * 60 + now.minute) >= 9 * 60 + 30 and
                       (now.hour * 60 + now.minute) < 15 * 60)
     is_live = bool(date == now.strftime('%Y-%m-%d') and _is_trade_time)
+
+    def _data_note():
+        if is_live:
+            return '盘中动态数据（未收盘，收盘后会变化）'
+        if date == now.strftime('%Y-%m-%d'):
+            return '当日收盘数据'
+        # 隔夜/周末(距今≤3天)显示隔夜, 真正久远的历史数据仍标历史
+        try:
+            gap_days = (now.date() - datetime.strptime(date, '%Y-%m-%d').date()).days
+        except Exception:
+            gap_days = 99
+        return '最近交易日数据（隔夜）' if gap_days <= 3 else '历史交易日数据'
+
     payload = {
         'today': date, 'date': date,
         'dataStamp': {
             'fetchedAt': fetched_at,
             'dataDate': date,
             'isLive': is_live,
-            'note': ('盘中动态数据（未收盘，收盘后会变化）' if is_live else
-                     ('当日收盘数据' if date == now.strftime('%Y-%m-%d') else '历史交易日数据')),
+            'note': _data_note(),
         },
         'market': {
             'status': '强趋势' if temp>=88 else ('趋势' if temp>=74 else ('震荡' if temp>=58 else '弱势')),
