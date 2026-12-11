@@ -1,15 +1,15 @@
 {
  "date": "2026-12-11",
- "generatedAt": "2026-12-11 15:00:07",
+ "generatedAt": "2026-12-11 16:34:26",
  "holding": {
   "code": "515650",
   "name": "消费50ETF富国",
-  "buy": "2026-11-06",
-  "buyPx": 1.133,
-  "lastPx": 1.212,
+  "buy": "2026-11-05",
+  "buyPx": 1.125,
+  "lastPx": 1.213,
   "peak": 1.216,
-  "retPct": 6.97,
-  "ddPct": 0.33,
+  "retPct": 7.82,
+  "ddPct": 0.25,
   "ma20": 1.1666,
   "t0": false,
   "canSell": true
@@ -18,11 +18,11 @@
   "code": "512690",
   "name": "酒ETF鹏华",
   "rank": 1,
-  "r20": 98.5,
+  "r20": 98.0,
   "r60": 100.0,
-  "streak5": 5,
-  "score": 738.8,
-  "premium": 2.24,
+  "streak5": 3,
+  "score": 735.0,
+  "premium": 2.03,
   "allPass": true,
   "isPending": false,
   "isHolding": true,
@@ -31,7 +31,7 @@
    {
     "k": "RPS20 > 95",
     "pass": true,
-    "cur": "98.5",
+    "cur": "98.0",
     "thr": ">95"
    },
    {
@@ -43,19 +43,19 @@
    {
     "k": "连续3日进RPS20前5",
     "pass": true,
-    "cur": "5天",
+    "cur": "3天",
     "thr": "≥3天"
    },
    {
     "k": "趋势分最高 / 溢价顺延",
     "pass": true,
-    "cur": "第1名 · 分738.8",
+    "cur": "第1名 · 分735.0",
     "thr": "第1名"
    },
    {
     "k": "溢价 ≤ 5%",
     "pass": true,
-    "cur": "+2.24%",
+    "cur": "+2.03%",
     "thr": "≤5%"
    },
    {
@@ -75,10 +75,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 5.67,
-   "cur": "回撤 0.33%",
+   "distPct": 5.75,
+   "cur": "回撤 0.25%",
    "thr": "≥ 6%",
-   "distText": "还需回落 5.67%（峰值 1.216）"
+   "distText": "还需回落 5.75%（峰值 1.216）"
   },
   {
    "id": "跌破MA20",
@@ -87,10 +87,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 3.75,
-   "cur": "1.212",
+   "distPct": 3.82,
+   "cur": "1.213",
    "thr": "MA20=1.1666",
-   "distText": "还需跌 3.75% 破 MA20"
+   "distText": "还需跌 3.82% 破 MA20"
   }
  ],
  "anyTriggered": false,
