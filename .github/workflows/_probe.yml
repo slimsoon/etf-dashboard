@@ -1,0 +1,13 @@
+name: SCHEDULE PROBE (temp)
+on:
+  schedule:
+    - cron: '*/6 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: show time
+        run: echo "PROBE $(date -u +%Y-%m-%dT%H:%M:%SZ)"
