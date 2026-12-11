@@ -1,10 +1,10 @@
 {
  "date": "2026-12-11",
- "generatedAt": "2026-12-11 13:14:01",
+ "generatedAt": "2026-12-11 15:00:28",
  "holding": {
   "code": "512690",
   "date": "2026-12-11",
-  "equity": 5365808.12,
+  "equity": 5376940.5,
   "buyPx": 0.4472,
   "buyDate": "2026-12-03",
   "state": "HOLD_RISK_ETF"
@@ -12,52 +12,52 @@
  "buy": {
   "code": "512690",
   "name": "酒ETF鹏华",
-  "score": 99.01,
+  "score": 98.78,
   "rank": 1,
-  "m1": 9.55,
+  "m1": 9.77,
   "sameAsHold": true,
   "allPass": true,
   "checks": [
    {
     "k": "评分≥75",
     "pass": true,
-    "cur": "99.0",
+    "cur": "98.8",
     "thr": "75"
    },
    {
     "k": "20日涨幅>0",
     "pass": true,
-    "cur": "+9.5%",
+    "cur": "+9.8%",
     "thr": "通过"
    },
    {
     "k": "价格>MA20",
     "pass": true,
-    "cur": "0.4820>0.4494",
+    "cur": "0.4830>0.4495",
     "thr": "通过"
    },
    {
     "k": "MA20>MA60",
     "pass": true,
-    "cur": "0.4494>0.4309",
+    "cur": "0.4495>0.4309",
     "thr": "通过"
    },
    {
     "k": "价格>20日前MA20",
     "pass": true,
-    "cur": "0.4820>0.4398",
+    "cur": "0.4830>0.4398",
     "thr": "通过"
    },
    {
     "k": "MA20>20日前MA60",
     "pass": true,
-    "cur": "0.4494>0.4268",
+    "cur": "0.4495>0.4268",
     "thr": "通过"
    },
    {
     "k": "溢价≤5%",
     "pass": true,
-    "cur": "+2.03%",
+    "cur": "+2.24%",
     "thr": "5%"
    }
   ],
@@ -71,10 +71,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 6.76,
-   "cur": "0.4820",
-   "thr": "MA20=0.4494",
-   "distText": "还需跌 6.76% 破 MA20"
+   "distPct": 6.95,
+   "cur": "0.4830",
+   "thr": "MA20=0.4495",
+   "distText": "还需跌 6.95% 破 MA20"
   },
   {
    "id": "趋势2",
@@ -84,7 +84,7 @@
    "need": 2,
    "triggered": false,
    "distPct": 4.12,
-   "cur": "0.4494",
+   "cur": "0.4495",
    "thr": "MA60=0.4309",
    "distText": "MA20 高于 MA60 4.12%"
   },
@@ -95,10 +95,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 9.55,
-   "cur": "+9.55%",
+   "distPct": 9.77,
+   "cur": "+9.77%",
    "thr": "0%",
-   "distText": "还需回落 9.55% 才转负"
+   "distText": "还需回落 9.77% 才转负"
   },
   {
    "id": "相对4",
@@ -120,9 +120,9 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "99.0",
+   "cur": "98.8",
    "thr": "65",
-   "distText": "还需跌 34.0 分到 65"
+   "distText": "还需跌 33.8 分到 65"
   },
   {
    "id": "风控6",
@@ -131,10 +131,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 15.78,
-   "cur": "+7.78%",
+   "distPct": 16.01,
+   "cur": "+8.01%",
    "thr": "-8%",
-   "distText": "还需跌 15.78% 到 -8%"
+   "distText": "还需跌 16.01% 到 -8%"
   },
   {
    "id": "风控7",
@@ -143,10 +143,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 3.38,
-   "cur": "峰值+8.5%/回撤-0.6%",
+   "distPct": 3.59,
+   "cur": "峰值+8.5%/回撤-0.4%",
    "thr": "峰值≥5%,回撤≤-4%",
-   "distText": "峰值已达标，回撤还需扩大 3.38% 到 -4%"
+   "distText": "峰值已达标，回撤还需扩大 3.59% 到 -4%"
   }
  ],
  "params": {
@@ -161,13 +161,13 @@
  },
  "position": {
   "name": "酒ETF鹏华",
-  "price": 0.482,
+  "price": 0.483,
   "buyPx": 0.4472,
-  "retPct": 7.78,
+  "retPct": 8.01,
   "peakGainPct": 8.45,
-  "curDdPct": -0.62,
+  "curDdPct": -0.41,
   "rank": 1,
-  "score": 99.01
+  "score": 98.78
  },
  "anyTriggered": false
 }
