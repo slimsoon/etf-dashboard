@@ -2091,7 +2091,6 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       `<b style="font-size:17px">${isDef?'资金持币观望':H.name+' <span class="code">'+H.code+'</span>'}</b>`+
       `<span style="font-size:12px;color:var(--muted)">${H.date} 收盘快照${H.buyPx?' · 建仓 '+H.buyDate:''}</span></div>`+
       `<div class="bsig-grid">`+
-        `<div class="bsig-kv"><div class="k">账户权益</div><div class="v">¥${fmt(H.equity)}</div></div>`+
         `<div class="bsig-kv"><div class="k">建仓日</div><div class="v" style="font-size:14px">${H.buyPx?(H.buyDate||'-'):'-'}</div></div>`+
         `<div class="bsig-kv"><div class="k">建仓价</div><div class="v" style="font-size:14px" title="回测记录的建仓成交价">${H.buyPx?H.buyPx:'-'}</div></div>`+
         `<div class="bsig-kv"><div class="k">${isDef?'状态':'浮动盈亏'}</div><div class="v ${!isDef&&pnlPct!==''?cls(pnlPct):''}">${isDef?'空仓持币':(pnlPct!==''?(pnlPct>0?'+':'')+pnlPct.toFixed(2)+'%':'风险持仓')}</div></div>`+
@@ -2344,7 +2343,8 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     if(t[2]==='BUY_STOCK'){
       // 上一轮未平仓先按"持有中"收尾（正常情况下不会发生）
       if(open[t[3]]) rounds.push({...open[t[3]], selling:false});
-      open[t[3]]={name:t[4],code:t[3],buy:t[1],buyPx:px,score:score,why:why,selling:false};
+      // t[0]=信号日(T日收盘确认)  t[1]=成交日(T+1开盘)；买入动作展示成交日，买入信号展示信号日
+      open[t[3]]={name:t[4],code:t[3],sig:t[0],buy:t[1],buyPx:px,score:score,why:why,selling:false};
     }else if(t[2]==='SELL_STOCK'){
       const o=open[t[3]];
       if(o){rounds.push({...o,sell:t[1],sellPx:px,reason:why,hold:pick(det,'hold').replace('d',''),ret:pick(det,'ret'),selling:true});delete open[t[3]];}
@@ -2355,13 +2355,14 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   rounds.reverse(); // 最新轮次在前
   const sigBar=(r)=>{
     if(!r.why) return '';
-    return `<div class="sigbar"><span class="sigtag">买入信号 ${r.buy}</span><span>评分 <b style="color:var(--ink)">${r.score||'—'}</b></span><span>${r.why}</span></div>`;
+    // 买入信号=T日收盘确认(sig)，买入成交=T+1开盘(buy)；两者不同日，分别标注避免混淆
+    return `<div class="sigbar"><span class="sigtag">买入信号 ${r.sig||r.buy}<span style="font-weight:400;opacity:.75">（收盘确认）</span></span><span>评分 <b style="color:var(--ink)">${r.score||'—'}</b></span><span>${r.why}</span></div>`;
   };
   const cards=rounds.slice(0,24).map(r=>{
     const ret=r.ret?`<span class="${cls(parseFloat(r.ret))}" style="font-size:14px;font-weight:800">${r.ret}</span>`:
       `<span style="font-size:11px;color:var(--blue)">持有中</span>`;
     const pxrow=`<div class="pxrow">
-      <span class="px">买入 <b>${r.buy}</b> @ <b>${r.buyPx||'—'}</b></span>`+
+      <span class="px">买入 <b>${r.buy}</b> @ <b>${r.buyPx||'—'}</b><span style="font-size:10px;color:var(--muted)"> T+1开盘</span></span>`+
       (r.selling?`<span class="px">卖出 <b>${r.sell||'—'}</b> @ <b>${r.sellPx||'—'}</b></span>
       <span class="px">持有 <b>${r.hold||'—'}</b> 天</span>
       <span class="px">卖出原因 <b style="color:${String(r.reason).includes('止损')?'var(--green)':'var(--blue)'}">${r.reason||'—'}</b></span>`:'')+
@@ -2373,7 +2374,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   document.getElementById('momTrades').innerHTML=(cards||'<div class="note">暂无成交轮次</div>')+
     (rounds.length>24?`<div class="note">共 ${rounds.length} 轮，仅展示最近 24 轮</div>`:'');
   document.getElementById('momTradesNote').innerHTML=`共 ${rounds.length} 轮（买入→卖出配对，最新在前），其中已完成 ${rounds.filter(r=>r.selling).length} 轮、持有中 ${rounds.filter(r=>!r.selling).length} 轮。`+
-    `明细口径与 RPS 轮动一致：<b>买入信号</b>=评分≥75且5项绝对动量全过、按评分降序取首个合格标的；<b>卖出原因</b>=7条平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 风控6止损 / 风控7移动止盈）。`+
+    `明细口径与 RPS 轮动一致：<b>买入信号</b>=T日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=T+1开盘（信号日与成交日为相邻两个交易日，不要混为一天）；<b>卖出原因</b>=7条平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 风控6止损 / 风控7移动止盈）。`+
     `<b>持有</b>=买入成交日→卖出成交日的交易日数；<b>收益</b>=卖出价÷买入价−1（不含佣金/滑点，与净值曲线同口径）。原始执行 ${trades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
 
   // ---- 每日排名 Top10 ----
