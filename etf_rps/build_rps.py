@@ -1130,8 +1130,8 @@ tr:hover td{background:#fafafa}
 <div id="momCurve"></div>
 <details class="safe-detail" style="margin-top:12px"><summary>回撤 / 持仓变化（原图）</summary><div id="momCurves"></div></details></div>
 
-<div class="panel" id="sec-mom-trades"><h2>⑬ 交易明细 <span style="font-size:11px;color:var(--muted);font-weight:400">T日收盘信号 → T+1开盘成交</span></h2>
-<div class="scroll" style="max-height:420px;overflow:auto"><table id="momTrades"></table></div>
+<div class="panel" id="sec-mom-trades"><h2>⑬ 交易明细 <span style="font-size:11px;color:var(--muted);font-weight:400">T日收盘信号 → T+1开盘成交 · 轮次卡片（同RPS轮动）</span></h2>
+<div class="scroll" style="max-height:520px;overflow:auto"><div id="momTrades"></div></div>
 <div class="note" id="momTradesNote"></div></div>
 
 <div class="panel" id="sec-mom-ranking"><h2>⑭ 每日排名快照 <span style="font-size:11px;color:var(--muted);font-weight:400">各交易日 Top10 · 五指标评分</span></h2>
@@ -2014,10 +2014,10 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       `<div class="bsig-grid">`+
         `<div class="bsig-kv"><div class="k">账户权益</div><div class="v">¥${fmt(H.equity)}</div></div>`+
         `<div class="bsig-kv"><div class="k">建仓日</div><div class="v" style="font-size:14px">${H.buyPx?(H.buyDate||'-'):'-'}</div></div>`+
-        `<div class="bsig-kv"><div class="k">成交价(含滑点) ⓘ</div><div class="v" style="font-size:14px" title="当日开盘价×(1+0.05%买入滑点)，非真实开盘价">${H.buyPx?H.buyPx:'-'}</div></div>`+
+        `<div class="bsig-kv"><div class="k">建仓价</div><div class="v" style="font-size:14px" title="回测记录的建仓成交价">${H.buyPx?H.buyPx:'-'}</div></div>`+
         `<div class="bsig-kv"><div class="k">${isDef?'状态':'浮动盈亏'}</div><div class="v ${!isDef&&pnlPct!==''?cls(pnlPct):''}">${isDef?'空仓持币':(pnlPct!==''?(pnlPct>0?'+':'')+pnlPct.toFixed(2)+'%':'风险持仓')}</div></div>`+
       `</div>`+
-      `<div class="note" style="margin-top:10px">${isDef?'无合格标的时资金留作现金（零收益），等待下一交易日重新筛选。':'成交价 = 当日开盘价×(1+0.05% 滑点)，建仓评分 '+(H.buyScore!=null?fmt(H.buyScore):'-')+'。此卡为回测末日快照，非实时持仓。'}</div>`;
+      `<div class="note" style="margin-top:10px">${isDef?'无合格标的时资金留作现金（零收益），等待下一交易日重新筛选。':'建仓评分 '+(H.buyScore!=null?fmt(H.buyScore):'-')+'。此卡为回测末日快照，非实时持仓。'}</div>`;
   }
   // ② 截面第一 vs 当前持仓：同标的=继续持有无新信号；不同标的=待买信号
   if(CAND.length){
@@ -2139,10 +2139,28 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     if(rk==='ytd'){const y=c[c.length-1].d.slice(0,4);const i=c.findIndex(p=>p.d>=y+'-01-01');return c.slice(i<0?0:i);}
     const r=RANGES.find(x=>x.k===rk);return c.slice(Math.max(0,c.length-(r?r.n:c.length)));
   }
+  // 无费用净值曲线：与 RPS 轮动同口径——起点=1，逐日盯市收益累乘，空仓零收益，不含佣金/滑点。
+  // 现有 curve 的 eq 是"扣费后账户权益"；持仓日 cash=0，故 close=eq/shares 为真实收盘价。
+  // 换仓首日以当日收盘价为基准(不计当日收益)，其后按同标的收盘价逐日累乘。
+  const noFeeCurve=(()=>{
+    if(!curve.length)return [];
+    let eq=1, prevCode=null, prevClose=null;
+    return curve.map(p=>{
+      let dayEq=0;
+      const holding=p.code&&p.code!=='CASH'&&(p.shares||0)>0;
+      if(holding){
+        const close=p.eq/p.shares;
+        if(p.code===prevCode&&prevClose>0) dayEq=close/prevClose-1;
+        prevCode=p.code;prevClose=close;
+      }else{prevCode=null;prevClose=null;}
+      eq*=(1+dayEq);
+      return {d:p.d,eq:eq,code:p.code,state:p.state};
+    });
+  })();
   function renderCurve(){
     const el=document.getElementById('momCurve');
-    if(!curve.length){el.innerHTML='<div class="note">净值数据未生成</div>';return;}
-    const seg=sliceCurve(curve,range);
+    if(!noFeeCurve.length){el.innerHTML='<div class="note">净值数据未生成</div>';return;}
+    const seg=sliceCurve(noFeeCurve,range);
     if(!seg.length){el.innerHTML='<div class="note">该区间无数据</div>';return;}
     const base=seg[0].eq;
     const vals=seg.map(p=>p.eq/base);
@@ -2187,14 +2205,22 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
        <polyline points="${pts}" fill="none" stroke="var(--red)" stroke-width="2"/>
        <circle cx="${X(seg.length-1)}" cy="${Y(lastV)}" r="2.5" fill="var(--red)"/>
        ${endLabel}`;
-    // 区间统计
+    // 区间统计（与RPS轮动口径一致：区间/区间收益/最大回撤/轮次/胜率/平均持仓）
     const cum=(lastV-1)*100;
     let pk=1,mdd=0;for(const v of vals){pk=Math.max(pk,v);mdd=Math.min(mdd,v/pk-1);}
     const svg=`<svg class="curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
       ${baseLine}
       ${gapSvg}
     </svg>`;
-    const stat=`<div class="statline"><span>区间 <b>${seg[0].d} ~ ${seg[seg.length-1].d}</b></span><span>区间收益 <b class="${cls(cum)}">${cum>0?'+':''}${fmt(cum)}%</b></span><span>最大回撤 <b class="down">${fmt(mdd*100)}%</b></span><span>起点权益 <b>¥${fmt(seg[0].eq)}</b></span><span>末日权益 <b>¥${fmt(seg[seg.length-1].eq)}</b></span>${gapStat}</div>`;
+    // 区间内已完成轮次统计：SELL记录带 hold/ret
+    const sD=seg[0].d,eD=seg[seg.length-1].d,pick2=(s,k)=>{const m=(s||'').match(new RegExp(k+'=([^ ]+)'));return m?m[1]:'';};
+    const closed=(M.trades||[]).filter(t=>t[5]==='OK'&&t[2].includes('SELL')&&t[1]>=sD&&t[1]<=eD)
+      .map(t=>({ret:parseFloat(pick2(t[6],'ret')),hold:parseFloat(pick2(t[6],'hold'))}))
+      .filter(x=>!isNaN(x.ret));
+    const wins=closed.filter(x=>x.ret>0).length;
+    const winRate=closed.length?wins/closed.length*100:0;
+    const avgDays=closed.length?closed.reduce((a,x)=>a+(x.hold||0),0)/closed.length:0;
+    const stat=`<div class="statline"><span>区间 <b>${sD} ~ ${eD}</b></span><span>区间收益 <b class="${cls(cum)}">${cum>0?'+':''}${fmt(cum)}%</b></span><span>最大回撤 <b class="down">${fmt(mdd*100)}%</b></span><span>轮次 <b>${closed.length}</b></span><span>胜率 <b>${fmt(winRate)}%</b></span><span>平均持仓 <b>${fmt(avgDays)}天</b></span>${gapStat}</div>`;
     el.innerHTML=svg+stat;
   }
   renderCurve();
@@ -2206,21 +2232,50 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   if(charts.positions)ch+=`<div><b style="font-size:12px">持仓变化</b><br><img src="${charts.positions}" style="width:100%;max-width:900px;border:1px solid var(--line);border-radius:8px;margin-top:6px"></div>`;
   document.getElementById('momCurves').innerHTML=ch||'<div class="note">图表尚未生成</div>';
 
-  // ---- 交易明细（数据已倒序：最新在前） ----
+  // ---- 交易明细：BUY/SELL 配对成轮次卡片（与 RPS 轮动明细同格式），动作/结果全中文 ----
   const trades=M.trades||[];
   const okN=trades.filter(t=>t[5]==='OK').length;
   const pick=(s,k)=>{const m=(s||'').match(new RegExp(k+'=([^ ]+)'));return m?m[1]:'';};
-  document.getElementById('momTrades').innerHTML='<thead><tr><th>信号日</th><th>成交日</th><th>动作</th><th>代码</th><th>名称</th><th title="触发该笔买入/卖出的规则条件">触发原因</th><th title="买入成交日至卖出成交日的交易日数">持有</th><th title="卖出成交价÷买入成交价−1，已计滑点未计费">收益</th><th>结果</th><th>详情</th></tr></thead><tbody>'+
-    trades.map(t=>{
-      const det=t[6]||'';
-      const why=pick(det,'why').replace(/评分≥75.*/,m=>'<span style="color:var(--muted)">'+m+'</span>');
-      const hold=pick(det,'hold').replace('d','');
-      const ret=pick(det,'ret');
-      const retCell=ret?`<b class="${cls(parseFloat(ret))}">${ret}</b>`:'<span style="color:var(--muted)">—</span>';
-      const act=t[2].includes('BUY')?'<span class="tag ok">'+t[2]+'</span>':'<span class="tag b">'+t[2]+'</span>';
-      return `<tr><td>${t[0]}</td><td>${t[1]}</td><td>${act}</td><td class="code">${t[3]}</td><td>${t[4]}</td><td style="white-space:normal;font-size:11px;max-width:290px">${why||'—'}</td><td>${hold?hold+'日':'—'}</td><td>${retCell}</td><td><span class="tag ${t[5]==='OK'?'ok':'todo'}">${t[5]}</span></td><td style="white-space:normal;font-size:11px;color:var(--muted)">${det.replace(/ why=.*/,'').replace(/ hold=.*/,'').replace(/ ret=.*/,'')}</td></tr>`;
-    }).join('')+'</tbody>';
-  document.getElementById('momTradesNote').innerHTML=`共 ${trades.length} 条执行记录（最新在前），成功 ${okN} 条，失败 ${trades.length-okN} 条。<b>触发原因</b>：买入=评分≥75且5项绝对动量全过、按评分降序取首个合格标的；卖出=7条平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 风控6止损 / 风控7移动止盈）。<b>持有</b>=买入日→卖出日的交易日数；<b>收益</b>=卖出价÷买入价−1（已计滑点、未计费）。失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
+  // trades 已倒序(最新在前) → 转正序按 BUY/SELL 配对
+  const asc=trades.slice().reverse();
+  const rounds=[], open={};
+  for(const t of asc){
+    if(t[5]!=='OK') continue;
+    const det=t[6]||'', px=pick(det,'px'), score=pick(det,'score'), why=pick(det,'why');
+    if(t[2]==='BUY_STOCK'){
+      // 上一轮未平仓先按"持有中"收尾（正常情况下不会发生）
+      if(open[t[3]]) rounds.push({...open[t[3]], selling:false});
+      open[t[3]]={name:t[4],code:t[3],buy:t[1],buyPx:px,score:score,why:why,selling:false};
+    }else if(t[2]==='SELL_STOCK'){
+      const o=open[t[3]];
+      if(o){rounds.push({...o,sell:t[1],sellPx:px,reason:why,hold:pick(det,'hold').replace('d',''),ret:pick(det,'ret'),selling:true});delete open[t[3]];}
+    }
+  }
+  // 未平仓（当前持有）也列成卡片
+  for(const c in open) rounds.push({...open[c],selling:false});
+  rounds.reverse(); // 最新轮次在前
+  const sigBar=(r)=>{
+    if(!r.why) return '';
+    return `<div class="sigbar"><span class="sigtag">买入信号 ${r.buy}</span><span>评分 <b style="color:var(--ink)">${r.score||'—'}</b></span><span>${r.why}</span></div>`;
+  };
+  const cards=rounds.slice(0,24).map(r=>{
+    const ret=r.ret?`<span class="${cls(parseFloat(r.ret))}" style="font-size:14px;font-weight:800">${r.ret}</span>`:
+      `<span style="font-size:11px;color:var(--blue)">持有中</span>`;
+    const pxrow=`<div class="pxrow">
+      <span class="px">买入 <b>${r.buy}</b> @ <b>${r.buyPx||'—'}</b></span>`+
+      (r.selling?`<span class="px">卖出 <b>${r.sell||'—'}</b> @ <b>${r.sellPx||'—'}</b></span>
+      <span class="px">持有 <b>${r.hold||'—'}</b> 天</span>
+      <span class="px">卖出原因 <b style="color:${String(r.reason).includes('止损')?'var(--green)':'var(--blue)'}">${r.reason||'—'}</b></span>`:'')+
+      `</div>`;
+    return `<div class="trade-card${r.selling?'':' hold'}" style="margin-bottom:9px">
+      <div class="hd"><b>${r.name} <span class="code">${r.code}</span></b>${ret}</div>
+      ${pxrow}${sigBar(r)}</div>`;
+  }).join('');
+  document.getElementById('momTrades').innerHTML=(cards||'<div class="note">暂无成交轮次</div>')+
+    (rounds.length>24?`<div class="note">共 ${rounds.length} 轮，仅展示最近 24 轮</div>`:'');
+  document.getElementById('momTradesNote').innerHTML=`共 ${rounds.length} 轮（买入→卖出配对，最新在前），其中已完成 ${rounds.filter(r=>r.selling).length} 轮、持有中 ${rounds.filter(r=>!r.selling).length} 轮。`+
+    `明细口径与 RPS 轮动一致：<b>买入信号</b>=评分≥75且5项绝对动量全过、按评分降序取首个合格标的；<b>卖出原因</b>=7条平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 风控6止损 / 风控7移动止盈）。`+
+    `<b>持有</b>=买入成交日→卖出成交日的交易日数；<b>收益</b>=卖出价÷买入价−1（不含佣金/滑点，与净值曲线同口径）。原始执行 ${trades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
 
   // ---- 每日排名 Top10 ----
   const rank=M.ranking||{}, dates=Object.keys(rank).sort().reverse();
