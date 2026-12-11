@@ -103,6 +103,33 @@ def fetch_kline(code, limit=300):
             continue
     return out
 
+# 指数对比曲线（沪深300/上证50/创业板/中证500/科创50）——用于两条净值曲线的可选基准对比。
+# 走腾讯网络 K 线，本地与 GitHub Actions 均可用，不依赖本机通达信数据。
+INDEX_SYMBOLS = {
+    '沪深300': 'sh000300', '上证50': 'sh000016', '创业板指': 'sz399006',
+    '中证500': 'sh000905', '科创50': 'sh000688',
+}
+def fetch_index_curves(limit=1200):
+    out = {}
+    for name, sym in INDEX_SYMBOLS.items():
+        try:
+            url = f'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,{limit},qfq'
+            d = json.loads(fetch_text(url, 'utf-8', retries=2, timeout=20))
+            node = d.get('data', {}).get(sym, {})
+            kl = node.get('qfqday') or node.get('day') or []
+            curve = {}
+            for row in kl:
+                try:
+                    curve[row[0]] = round(float(row[2]), 3)  # 收盘价
+                except (ValueError, IndexError):
+                    continue
+            if curve:
+                out[name] = curve
+                print(f'[index] {name}: {len(curve)} 日, {min(curve)} ~ {max(curve)}')
+        except Exception as e:
+            print(f'[warn] 指数 {name} 抓取失败: {str(e)[:60]}')
+    return out
+
 def load_klines(codes, force=False):
     cache = {}
     if os.path.exists(KLINE_CACHE) and not force:
@@ -518,6 +545,8 @@ def main():
         payload['archive'] = []
     # 注入动量轮动回测结果
     payload['momentum'] = load_momentum_results(names)
+    # 注入指数对比曲线（可选基准，抓取失败则为空、前端自动隐藏）
+    payload['indexCurves'] = fetch_index_curves()
     html = render_html(payload)
     with open(OUTPUT, 'w', encoding='utf-8') as f:
         f.write(html)
@@ -883,6 +912,15 @@ tr:hover td{background:#fafafa}
 .custom-range{display:none;align-items:center;gap:5px;margin-top:6px;font-size:11px;flex-wrap:wrap}
 .custom-range input[type=date]{border:1px solid var(--line);border-radius:5px;padding:3px 5px;font-size:11px;color:var(--ink);background:#fff}
 .range-tabs button.range-apply{background:var(--blue);color:#fff;border-color:var(--blue)}
+.bench-sel{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 4px;font-size:11px;color:var(--muted)}
+.bench-sel .bench-lab{color:var(--muted);font-weight:600}
+.bench-sel button{padding:3px 9px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;font-size:11px;color:var(--muted);transition:.12s}
+.bench-sel button.on{color:#fff;border-color:transparent}
+.bench-sel button[data-key="沪深300"].on{background:#7c3aed}
+.bench-sel button[data-key="上证50"].on{background:#0891b2}
+.bench-sel button[data-key="创业板指"].on{background:#db2777}
+.bench-sel button[data-key="中证500"].on{background:#ea580c}
+.bench-sel button[data-key="科创50"].on{background:#059669}
 .trade-card{border:1px solid var(--line);border-left:3px solid var(--red);padding:10px 12px;margin-bottom:9px;background:#fff;border-radius:0 8px 8px 0;font-size:12px}
 .trade-card .hd{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .trade-card .hd b{font-size:13px}
@@ -1045,7 +1083,6 @@ tr:hover td{background:#fafafa}
 </div>
 <div class="main-tabs" id="mainTabs"><button data-pane="daily" class="on">每日观察</button><button data-pane="strategy">RPS轮动</button><button data-pane="momentum">动量轮动</button></div>
 <div class="tabpane on" id="pane-daily">
-<div class="grid" id="cards"></div>
 <div class="panel" id="sec-decision"><h2>今日决策</h2><div id="decision"></div></div>
 <div class="panel" id="sec-alerts"><h2>短线异动预警</h2><div class="alert-grid" id="alerts"></div></div>
 <div class="panel" id="sec-rank">
@@ -1114,7 +1151,7 @@ tr:hover td{background:#fafafa}
 • 卖出价 = 触发日收盘价；T+1 品种买入当天不可卖，次日才可（T+0 品种不受限）。<br>
 • 实测中不少交易出现过「盘中回撤≥6% 但收盘收回」，按口径均<b>未卖出</b>——若按盘中最低点算，这些会被提前洗出。<br>
 • 另一卖出条件「跌破MA20」同样用<b>收盘价</b>判定：收盘价低于20日均线才卖，盘中跌破但收盘收回不算。</div>
-<div class="replay-tabs" id="replayTabs"></div><div class="range-tabs" id="rangeTabs"></div><div id="replay"></div></div>
+<div class="replay-tabs" id="replayTabs"></div><div class="range-tabs" id="rangeTabs"></div><div class="bench-sel" id="replayBench"></div><div id="replay"></div></div>
 <div class="panel" id="sec-signal"><h2>信号胜率统计 <span style="font-size:11px;color:var(--muted);font-weight:400" id="sigMeta"></span></h2><div id="sigStats"></div></div>
 </div>
 <div class="tabpane" id="pane-momentum"><div class="panel" id="sec-mom-live"><h2>⑩ 买卖信号实时判定 <span style="font-size:11px;color:var(--muted);font-weight:400">仅预判 · T日收盘确认 / T+1开盘执行 · 盘中未收盘会变动</span></h2>
@@ -1127,6 +1164,7 @@ tr:hover td{background:#fafafa}
 
 <div class="panel" id="sec-mom-curves"><h2>⑫ 净值曲线 <span style="font-size:11px;color:var(--muted);font-weight:400" id="momCurveMeta">固定参数 · 2025-01 起</span></h2>
 <div class="replay-tabs" id="momRangeTabs"></div>
+<div class="bench-sel" id="momBench"></div>
 <div id="momCurve"></div>
 <details class="safe-detail" style="margin-top:12px"><summary>回撤 / 持仓变化（原图）</summary><div id="momCurves"></div></details></div>
 
@@ -1160,7 +1198,51 @@ const PERIODS=[3,5,10,20,50,60,120,250];
 const LABELS={3:'RPS3',5:'RPS5',10:'RPS10',20:'RPS20',50:'RPS50',60:'RPS60',120:'RPS120',250:'RPS250'};
 let curPeriod=3;
 const fmt=(v)=>Number(v||0).toFixed(1);
+const fmt2=(v)=>Number(v||0).toFixed(2);  // 收益率专用：保留2位小数（与行情软件对齐）
 const cls=(v)=>v>0?'up':(v<0?'down':'');
+// ===== 通用指数对比组件（RPS轮动/动量轮动两条曲线共用） =====
+const INDEX_COLORS={'沪深300':'#7c3aed','上证50':'#0891b2','创业板指':'#db2777','中证500':'#ea580c','科创50':'#059669'};
+const INDEX_NAMES=Object.keys(INDEX_COLORS).filter(k=>D.indexCurves&&D.indexCurves[k]);
+// 渲染指数选择 chips；sel=Set(已选名字)，onChange 回调
+function buildBenchSelector(containerId, sel, onChange){
+  const box=document.getElementById(containerId);
+  if(!box)return;
+  if(!INDEX_NAMES.length){box.style.display='none';return;}
+  box.innerHTML='<span class="bench-lab">指数对比</span>'+INDEX_NAMES.map(n=>
+    `<button data-key="${n}" class="${sel.has(n)?'on':''}" style="${sel.has(n)?'':('color:'+INDEX_COLORS[n]+';border-color:'+INDEX_COLORS[n])}">${n}</button>`).join('');
+  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    const k=b.dataset.key;
+    if(sel.has(k))sel.delete(k);else sel.add(k);
+    buildBenchSelector(containerId,sel,onChange);
+    onChange();
+  });
+}
+// 依据日期数组，把勾选指数对齐成"起点=1"的归一序列；缺失日用前值填充
+function benchSeries(dates, sel){
+  const out=[];
+  sel.forEach(name=>{
+    const curve=D.indexCurves[name]||{};
+    const ds=Object.keys(curve).sort();
+    if(!ds.length)return;
+    const baseIdx=nearestIdx(ds,dates[0]);
+    if(baseIdx<0)return;
+    const base=curve[ds[baseIdx]];
+    let last=1; let ji=baseIdx;
+    const vals=dates.map(d=>{
+      while(ji+1<ds.length&&ds[ji+1]<=d){ji++;}
+      if(ds[ji]<=d&&curve[ds[ji]])last=curve[ds[ji]]/base;
+      return last;
+    });
+    out.push({name,color:INDEX_COLORS[name],vals});
+  });
+  return out;
+}
+function nearestIdx(ds,date){
+  // 找 <= date 的最近交易日；没有则返回 0（首日对齐）
+  let lo=0,hi=ds.length-1,ans=-1;
+  while(lo<=hi){const m=(lo+hi)>>1;if(ds[m]<=date){ans=m;lo=m+1;}else hi=m-1;}
+  return ans;
+}
 const arrow=(m)=>m>0?`<span style="color:var(--red)">↑${m}</span>`:m<0?`<span style="color:var(--green)">↓${-m}</span>`:'<span style="color:var(--muted)">–</span>';
 
 // ===== 实时行情(只读展示层): 浏览器直连腾讯行情, 不改RPS/排名/信号/回测 =====
@@ -1294,12 +1376,7 @@ async function refreshLive(){
     }
   }
 })();
-const M=D.market;
-document.getElementById('cards').innerHTML=`
-<div class="card"><div class="lab">市场温度</div><div class="big" style="color:var(--red)">${M.temperature}</div><div class="sub">${M.status}</div></div>
-<div class="card"><div class="lab">建议仓位</div><div class="big">${M.position}%</div><div class="sub">${M.action}</div></div>
-<div class="card"><div class="lab">Top10 均 RPS</div><div class="big">${fmt(M.top10AvgRps)}</div><div class="sub">RPS90+ ${M.count90} 只</div></div>
-<div class="card"><div class="lab">风险等级</div><div class="big" style="font-size:20px">${M.risk}</div><div class="sub">RPS80+ ${M.count80} / RPS50+ ${M.count50}</div></div>`;
+// 市场温度/建议仓位/Top10均RPS/风险等级区域已按需求移除
 
 const DE=D.decision;
 const CHG_DIR={
@@ -1326,7 +1403,7 @@ document.getElementById('decision').innerHTML=`
 <div class="ml-members">${mlMembersHtml}</div></div>
 <div style="margin-bottom:10px"><b style="font-size:13px">短线异动</b> <div class="tags" style="margin-top:6px">${DE.shortTermMainlines.map(t=>`<span class="tag b">${t}</span>`).join('')||'<span style="color:var(--muted);font-size:12px">暂无</span>'}</div></div>
 <div style="margin-bottom:10px"><b style="font-size:13px">主线变化</b> <span style="color:var(--muted);font-size:11px">${prevLine}</span> <div class="tags" style="margin-top:6px">${chgHtml||'<span style="color:var(--muted);font-size:12px">无变化</span>'}</div></div>
-<div class="note">${DE.mainlineRule}<br>${DE.mainlineChangeRule}<br>${DE.shortTermRule}<br>${M.statusRule}<br>${M.positionRule}</div>`;
+<div class="note">${DE.mainlineRule}<br>${DE.mainlineChangeRule}<br>${DE.shortTermRule}</div>`;
 
 function alertBox(title,items,rule,clsName){
   return `<div class="alert-box"><h3>${title}</h3>${items.map(r=>{
@@ -1620,6 +1697,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   ];
   let mode='orig', range='all', showGap=false;
   let customStart='', customEnd='';
+  const benchSel=new Set();
   const modeR=()=>mode==='gap'&&RG&&RG.curve&&RG.curve.length?RG:R0;
   // 叠加对象: 勾选时画"当前版本的另一版"曲线(orig→高开版, gap→原版)
   const otherR=()=>mode==='orig'?RG:R0;
@@ -1647,11 +1725,9 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   if(!curve.length){el.innerHTML='<div style="color:var(--muted);font-size:12px">该区间无数据</div>';return;}
   // 区间归一化: 起点=1, 便于比较区间收益
   const baseEq=curve[0].eq;
-  const eqwFull=R.eqWeight||[];
-  const eqwSlice=sliceCurve(eqwFull,range);
-  const baseEw=eqwSlice.length?eqwSlice[0].eq:1;
   const nEq=(v)=>v/baseEq;
-  const nEw=(v)=>v/baseEw;
+  // 指数对比序列（可选，按日期对齐、起点归一）
+  const bSeries=benchSeries(curve.map(p=>p.date),benchSel);
   // 叠加对照版(当前未显示的那版): 同日期对齐, 各自起点归一化
   const ovR=showGap&&hasGap?otherR():null;
   let ovVals=[];
@@ -1663,18 +1739,17 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
 
   const W=900,MAIN_H=190,PAD=30,RIGHT=100;
   const H=MAIN_H+PAD;
-  const hasEw=eqwSlice.length===curve.length;
-  const allEq=curve.flatMap((p,i)=>{const a=[nEq(p.eq)];if(hasEw&&eqwSlice[i])a.push(nEw(eqwSlice[i].eq));if(ovVals[i]!=null)a.push(ovVals[i]);return a;});
+  const allEq=curve.flatMap((p,i)=>{const a=[nEq(p.eq)];bSeries.forEach(b=>a.push(b.vals[i]));if(ovVals[i]!=null)a.push(ovVals[i]);return a;});
   const lo=Math.min(...allEq),hi=Math.max(...allEq);
   const rng=hi-lo||1;
   const X=i=>PAD+(i/(curve.length-1))*(W-PAD-RIGHT);
   const Y=v=>MAIN_H-PAD-((v-lo)/rng)*(MAIN_H-2*PAD);
   const pts=curve.map((p,i)=>`${X(i)},${Y(nEq(p.eq))}`).join(' ');
-  const ewPts=hasEw?eqwSlice.map((p,i)=>`${X(i)},${Y(nEw(p.eq))}`).join(' '):'';
+  const benchPts=bSeries.map(b=>b.vals.map((v,i)=>`${X(i)},${Y(v)}`).join(' '));
   const ovPts=ovVals.map((v,i)=>v!=null?`${X(i)},${Y(v)}`:'').filter(Boolean).join(' ');
-  // 末端数值标注: 策略/等权/对照版, 带避让防重叠
+  // 末端数值标注: 策略/指数/对照版, 带避让防重叠
   const endVals=[{v:nEq(curve[curve.length-1].eq),c:'var(--red)',t:'策略'}];
-  if(hasEw) endVals.push({v:nEw(eqwSlice[eqwSlice.length-1].eq),c:'var(--muted)',t:'等权'});
+  bSeries.forEach(b=>endVals.push({v:b.vals[b.vals.length-1],c:b.color,t:b.name}));
   const ovLastIdx=ovVals.map((v,i)=>v!=null?i:-1).filter(i=>i>=0).pop();
   if(ovLastIdx!=null&&ovLastIdx>=0) endVals.push({v:ovVals[ovLastIdx],c:'var(--gold)',t:mode==='orig'?'高开版':'原版'});
   let prevY=-99;
@@ -1682,24 +1757,22 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     let y=Y(o.v); if(y-prevY<13) y=prevY+13; prevY=y;
     y=Math.max(PAD+4,Math.min(MAIN_H-PAD,y));
     const pct=(o.v-1)*100;
-    return `<text x="${W-RIGHT+8}" y="${y+3}" font-size="10" fill="${o.c}">${o.t} ${pct>0?'+':''}${fmt(pct)}%</text>`;
+    return `<text x="${W-RIGHT+8}" y="${y+3}" font-size="10" fill="${o.c}">${o.t} ${pct>0?'+':''}${fmt2(pct)}%</text>`;
   }).join('');
   const endDots=endVals.map(o=>`<circle cx="${X(curve.length-1)}" cy="${Y(o.v)}" r="2.5" fill="${o.c}"/>`).join('');
   const svg=`<svg class="curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
     <line x1="${PAD}" y1="${MAIN_H-PAD}" x2="${X(curve.length-1)}" y2="${MAIN_H-PAD}" stroke="var(--line)"/>
     <line x1="${PAD}" y1="${PAD}" x2="${X(curve.length-1)}" y2="${PAD}" stroke="var(--line)" stroke-dasharray="3 3"/>
-    ${hasEw?`<polyline points="${ewPts}" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="5 4" opacity="0.8"/>`:''}
+    ${benchPts.map((p,i)=>`<polyline points="${p}" fill="none" stroke="${bSeries[i].color}" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.85"/>`).join('')}
     ${ovPts?`<polyline points="${ovPts}" fill="none" stroke="var(--gold)" stroke-width="2" stroke-dasharray="6 3"/>`:''}
     <polyline points="${pts}" fill="none" stroke="var(--red)" stroke-width="2"/>
     ${endDots}${endLabels}
   </svg>`;
   // 区间统计: 从切片曲线重算收益/回撤; 轮次按区间内买入日过滤
   const cum=(nEq(curve[curve.length-1].eq)-1)*100;
-  const cumEw=hasEw?(nEw(eqwSlice[eqwSlice.length-1].eq)-1)*100:0;
   const cumOv=(ovLastIdx!=null&&ovLastIdx>=0)?(ovVals[ovLastIdx]-1)*100:0;
   const mddOf=(vals)=>{let pk=1,m=0;for(const v of vals){pk=Math.max(pk,v);m=Math.min(m,v/pk-1);}return m*100;};
   const mdd=mddOf(curve.map(p=>nEq(p.eq)));
-  const mddEw=hasEw?mddOf(eqwSlice.map(p=>nEw(p.eq))):0;
   const startD=curve[0].date, endD=curve[curve.length-1].date;
   const inRange=(t)=>t.buy>=startD&&t.buy<=endD;
   const periodTrades=R.trades.filter(inRange);
@@ -1770,12 +1843,12 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       }).join('')}
       ${recentSegs.length>16?`<div class="note" style="margin-top:5px">区间内共 ${cashSegs.length} 段空仓，仅列最近16段</div>`:''}
     </details>`:'';
-  const ewBlock=hasEw?
+  const benchBlock=bSeries.length?
     `<div style="background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:9px 12px;margin:10px 0;font-size:12px">
-      <b>ETF 池等权基准（${D.poolSize} 只等权持有，灰色虚线）</b> ·
-      <span>区间收益 <b class="${cls(cumEw)}">${cumEw>0?'+':''}${fmt(cumEw)}%</b></span> ·
-      <span>最大回撤 <b class="down">${fmt(mddEw)}%</b></span> ·
-      <span>策略超额 <b class="${cls(cum-cumEw)}">${cum-cumEw>0?'+':''}${fmt(cum-cumEw)} 百分点</b></span>
+      <b>指数对比（彩色虚线，起点归一）</b> · ${bSeries.map(b=>{
+        const r=(b.vals[b.vals.length-1]-1)*100;
+        return `<span style="color:${b.color}">${b.name} <b>${r>0?'+':''}${fmt2(r)}%</b></span> · <span>策略超额 <b class="${cls(cum-r)}">${cum-r>0?'+':''}${fmt2(cum-r)}</b></span>`;
+      }).join('　')}
     </div>`:'';
   const ovBlock=ovPts?
     `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:9px 12px;margin:10px 0;font-size:12px">
@@ -1791,10 +1864,10 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 8px">${R.skippedGaps.filter(g=>g.date>=startD&&g.date<=endD).slice(0,12).map(g=>`<span style="font-size:11px;color:var(--muted)">${g.date} ${g.name} 高开<b class="up">+${fmt(g.gap)}%</b></span>`).join('')}</div>
     </div>`:'';
   el.innerHTML=svg+
-    `<div class="statline"><span>区间 <b>${startD} ~ ${endD}</b></span><span>区间收益 <b class="${cls(cum)}">${cum>0?'+':''}${fmt(cum)}%</b></span><span>最大回撤 <b class="down">${fmt(mdd)}%</b></span><span>轮次 <b>${periodTrades.length}</b></span><span>胜率 <b>${fmt(winRate)}%</b></span><span>平均持仓 <b>${fmt(avgDays)}天</b></span></div>`+
-    ewBlock+ovBlock+gapBlock+
+    `<div class="statline"><span>区间 <b>${startD} ~ ${endD}</b></span><span>区间收益 <b class="${cls(cum)}">${cum>0?'+':''}${fmt2(cum)}%</b></span><span>最大回撤 <b class="down">${fmt2(mdd)}%</b></span><span>轮次 <b>${periodTrades.length}</b></span><span>胜率 <b>${fmt(winRate)}%</b></span><span>平均持仓 <b>${fmt(avgDays)}天</b></span></div>`+
+    benchBlock+ovBlock+gapBlock+
     (R.premiumFiltered&&R.premiumFiltered.length?`<div class="note" style="border-left:3px solid var(--red)"><b>高溢价剔除（共 ${R.premiumFiltered.length} 次）</b>：信号日溢价率&gt;${R.premiumThreshold||5}% 的候选被剔除，按趋势分顺延下一名；口径=收盘价/当日单位净值−1，净值缺失不过滤。<div style="margin-top:4px;color:var(--muted)">${R.premiumFiltered.slice(0,6).map(x=>`${x.date} ${x.name||x.code} <b class="up">+${x.premium}%</b>`).join(' · ')}${R.premiumFiltered.length>6?' ...':''}</div></div>`:'')+
-    `<div class="note">买入：${R.buyRule}${R.gapLimit?`<br>追高过滤：开盘高开>${R.gapLimit}% 放弃`:''}<br>卖出：${R.sellRule}（回撤6%按持仓期盘中最高价→当日收盘价判定，盘中插针收盘收回不卖；跌破MA20按收盘价判定）<br><span style="color:var(--ink)">红线=策略净值（空仓持币），灰色虚线=ETF池等权基准${ovPts?'，金色虚线=叠加对照版':''}</span></div>`+
+    `<div class="note">买入：${R.buyRule}${R.gapLimit?`<br>追高过滤：开盘高开>${R.gapLimit}% 放弃`:''}<br>卖出：${R.sellRule}（回撤6%按持仓期盘中最高价→当日收盘价判定，盘中插针收盘收回不卖；跌破MA20按收盘价判定）<br><span style="color:var(--ink)">红线=策略净值（空仓持币）${bSeries.length?'，彩色虚线=所选指数':''}${ovPts?'，金色虚线=叠加对照版':''}</span></div>`+
     `<div style="margin-top:12px"><b style="font-size:13px">轮动明细（区间内，最近16轮）</b></div>`+(hld+trades||'<div class="note">该区间无交易</div>')+
     (periodTrades.length>16?`<div class="note">区间内共 ${periodTrades.length} 轮，仅展示最近16轮</div>`:'')+
     safeSegBlock;
@@ -1834,6 +1907,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     document.getElementById('replayCustomMsg').textContent=`区间 ${s} ~ ${e}`;
     render();
   };
+  buildBenchSelector('replayBench',benchSel,render);
   render();
 })();
 
@@ -2102,6 +2176,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   ];
   let range='all', showGap=false;
   let customStart='', customEnd='';
+  const benchSel2=new Set();
   if(curve.length){
     const tabsEl=document.getElementById('momRangeTabs');
     const hasGap=M.gap1&&M.gap1.available&&Object.keys(M.gap1.curve||{}).length>0;
@@ -2177,53 +2252,51 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     if(!seg.length){el.innerHTML='<div class="note">该区间无数据</div>';return;}
     const base=seg[0].eq;
     const vals=seg.map(p=>p.eq/base);
-    const lo=Math.min(...vals),hi=Math.max(...vals),rng=hi-lo||1;
     const W=900,MAIN_H=190,PAD=30,RIGHT=100,H=MAIN_H+PAD;
     const X=i=>PAD+(i/(seg.length-1))*(W-PAD-RIGHT);
+    // 指数对比（可选）
+    const bSeries=benchSeries(seg.map(p=>p.d),benchSel2);
+    // 高开1%版叠加（同日期对齐、各自起点归一化）
+    let gvals=[];
+    if(showGap && M.gap1 && M.gap1.available){
+      const gmap=M.gap1.curve||{}, gbase=gmap[seg[0].d];
+      gvals=seg.map(p=>{const gv=gmap[p.d];return (gv!=null&&gbase)?gv/gbase:null;});
+    }
+    const hasGap=gvals.filter(v=>v!=null).length>1;
+    // 统一 Y 轴范围：策略 + 指数 + 高开版
+    const all=vals.slice();
+    bSeries.forEach(b=>all.push(...b.vals));
+    if(hasGap)all.push(...gvals.filter(v=>v!=null));
+    const lo=Math.min(...all),hi=Math.max(...all),rng=hi-lo||1;
     const Y=v=>MAIN_H-PAD-((v-lo)/rng)*(MAIN_H-2*PAD);
     const pts=vals.map((v,i)=>`${X(i)},${Y(v)}`).join(' ');
-    // 基准线（起点=1）
+    const benchPts=bSeries.map(b=>b.vals.map((v,i)=>`${X(i)},${Y(v)}`).join(' '));
+    const gpts=hasEwGap()?gvals.map((v,i)=>v!=null?`${X(i)},${Y(v)}`:'').filter(Boolean).join(' '):'';
+    function hasEwGap(){return gvals.filter(v=>v!=null).length>1;}
+    // 末端标注：策略/指数/高开版，带避让
+    const endVals=[{v:vals[vals.length-1],c:'var(--red)',t:'策略'}];
+    bSeries.forEach(b=>endVals.push({v:b.vals[b.vals.length-1],c:b.color,t:b.name}));
+    if(hasEwGap())endVals.push({v:gvals.filter(v=>v!=null).pop(),c:'var(--blue)',t:'高开过滤'});
+    let prevY=-99;
+    const endLabels=endVals.slice().sort((a,b)=>Y(a.v)-Y(b.v)).map(o=>{
+      let y=Y(o.v);if(y-prevY<13)y=prevY+13;prevY=y;
+      y=Math.max(30+4,Math.min(MAIN_H-30,y));
+      const pct=(o.v-1)*100;
+      return `<text x="${900-100+8}" y="${y+3}" font-size="10" fill="${o.c}">${o.t} ${pct>0?'+':''}${fmt2(pct)}%</text>`;
+    }).join('');
+    const endDots=endVals.map(o=>`<circle cx="${X(seg.length-1)}" cy="${Y(o.v)}" r="2.5" fill="${o.c}"/>`).join('');
     const y1=Y(1);
-    // 末端标注
-    const lastV=vals[vals.length-1];
-    const endLabel=`<text x="${W-RIGHT+8}" y="${Y(lastV)+3}" font-size="10" fill="var(--red)">策略 ${((lastV-1)*100)>0?'+':''}${fmt((lastV-1)*100)}%</text>`;
-    // 高开1%版叠加（同日期对齐、各自起点归一化）
-    let gapSvg='',gapStat='';
-    if(showGap && M.gap1 && M.gap1.available){
-      const gmap=M.gap1.curve||{};
-      const gvals=seg.map(p=>{
-        const gv=gmap[p.d];
-        if(gv==null)return null;
-        const gbase=gmap[seg[0].d];
-        return gbase?gv/gbase:null;
-      });
-      if(gvals.filter(v=>v!=null).length>1){
-        // 把高开版纳入同一 Y 轴范围
-        const all=vals.concat(gvals.filter(v=>v!=null));
-        const lo2=Math.min(...all),hi2=Math.max(...all),rng2=hi2-lo2||1;
-        const Y2=v=>MAIN_H-PAD-((v-lo2)/rng2)*(MAIN_H-2*PAD);
-        const redraw=vals.map((v,i)=>`${X(i)},${Y2(v)}`).join(' ');
-        const gpts=gvals.map((v,i)=>v==null?null:`${X(i)},${Y2(v)}`).filter(Boolean).join(' ');
-        const glast=gvals.filter(v=>v!=null).pop();
-        gapSvg=`<polyline points="${redraw}" fill="none" stroke="var(--red)" stroke-width="2"/>
-          <polyline points="${gpts}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-dasharray="5 3"/>
-          <text x="${W-RIGHT+8}" y="${Y2(lastV)+3}" font-size="10" fill="var(--red)">基准 ${((lastV-1)*100)>0?'+':''}${fmt((lastV-1)*100)}%</text>
-          <text x="${W-RIGHT+8}" y="${Y2(glast)+13}" font-size="10" fill="var(--blue)">高开过滤 ${((glast-1)*100)>0?'+':''}${fmt((glast-1)*100)}%</text>`;
-        gapStat=`<span>高开1%版 <b style="color:var(--blue)">${((glast-1)*100)>0?'+':''}${fmt((glast-1)*100)}%</b> <span style="color:var(--muted)">(虚线)</span></span>`;
-      }
-    }
-    const baseLine=gapSvg?`<line x1="${PAD}" y1="${MAIN_H-PAD}" x2="${X(seg.length-1)}" y2="${MAIN_H-PAD}" stroke="var(--line)"/>`:
-      `<line x1="${PAD}" y1="${MAIN_H-PAD}" x2="${X(seg.length-1)}" y2="${MAIN_H-PAD}" stroke="var(--line)"/>
-       <line x1="${PAD}" y1="${y1}" x2="${X(seg.length-1)}" y2="${y1}" stroke="var(--muted)" stroke-dasharray="3 3" opacity="0.5"/>
-       <polyline points="${pts}" fill="none" stroke="var(--red)" stroke-width="2"/>
-       <circle cx="${X(seg.length-1)}" cy="${Y(lastV)}" r="2.5" fill="var(--red)"/>
-       ${endLabel}`;
     // 区间统计（与RPS轮动口径一致：区间/区间收益/最大回撤/轮次/胜率/平均持仓）
-    const cum=(lastV-1)*100;
+    const cum=(vals[vals.length-1]-1)*100;
     let pk=1,mdd=0;for(const v of vals){pk=Math.max(pk,v);mdd=Math.min(mdd,v/pk-1);}
+    const gapStat=hasEwGap()?`<span>高开1%版 <b style="color:var(--blue)">${((gvals.filter(v=>v!=null).pop()-1)*100)>0?'+':''}${fmt2((gvals.filter(v=>v!=null).pop()-1)*100)}%</b> <span style="color:var(--muted)">(虚线)</span></span>`:'';
     const svg=`<svg class="curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-      ${baseLine}
-      ${gapSvg}
+      <line x1="${PAD}" y1="${MAIN_H-PAD}" x2="${X(seg.length-1)}" y2="${MAIN_H-PAD}" stroke="var(--line)"/>
+      <line x1="${PAD}" y1="${y1}" x2="${X(seg.length-1)}" y2="${y1}" stroke="var(--muted)" stroke-dasharray="3 3" opacity="0.5"/>
+      ${benchPts.map((p,i)=>`<polyline points="${p}" fill="none" stroke="${bSeries[i].color}" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.85"/>`).join('')}
+      ${gpts?`<polyline points="${gpts}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-dasharray="5 3"/>`:''}
+      <polyline points="${pts}" fill="none" stroke="var(--red)" stroke-width="2"/>
+      ${endDots}${endLabels}
     </svg>`;
     // 区间内已完成轮次统计：SELL记录带 hold/ret
     const sD=seg[0].d,eD=seg[seg.length-1].d,pick2=(s,k)=>{const m=(s||'').match(new RegExp(k+'=([^ ]+)'));return m?m[1]:'';};
@@ -2233,9 +2306,17 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const wins=closed.filter(x=>x.ret>0).length;
     const winRate=closed.length?wins/closed.length*100:0;
     const avgDays=closed.length?closed.reduce((a,x)=>a+(x.hold||0),0)/closed.length:0;
-    const stat=`<div class="statline"><span>区间 <b>${sD} ~ ${eD}</b></span><span>区间收益 <b class="${cls(cum)}">${cum>0?'+':''}${fmt(cum)}%</b></span><span>最大回撤 <b class="down">${fmt(mdd*100)}%</b></span><span>轮次 <b>${closed.length}</b></span><span>胜率 <b>${fmt(winRate)}%</b></span><span>平均持仓 <b>${fmt(avgDays)}天</b></span>${gapStat}</div>`;
-    el.innerHTML=svg+stat;
+    const benchBlock=bSeries.length?
+      `<div style="background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:9px 12px;margin:10px 0;font-size:12px">
+        <b>指数对比（彩色虚线，起点归一）</b> · ${bSeries.map(b=>{
+          const r=(b.vals[b.vals.length-1]-1)*100;
+          return `<span style="color:${b.color}">${b.name} <b>${r>0?'+':''}${fmt2(r)}%</b></span> · <span>策略超额 <b class="${cls(cum-r)}">${cum-r>0?'+':''}${fmt2(cum-r)}</b></span>`;
+        }).join('　')}
+      </div>`:'';
+    const stat=`<div class="statline"><span>区间 <b>${sD} ~ ${eD}</b></span><span>区间收益 <b class="${cls(cum)}">${cum>0?'+':''}${fmt2(cum)}%</b></span><span>最大回撤 <b class="down">${fmt2(mdd*100)}%</b></span><span>轮次 <b>${closed.length}</b></span><span>胜率 <b>${fmt(winRate)}%</b></span><span>平均持仓 <b>${fmt(avgDays)}天</b></span>${gapStat}</div>`;
+    el.innerHTML=svg+stat+benchBlock;
   }
+  buildBenchSelector('momBench',benchSel2,renderCurve);
   renderCurve();
 
   // ---- 回撤 / 持仓变化（原图） ----
