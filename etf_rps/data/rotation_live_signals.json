@@ -1,16 +1,16 @@
 {
  "date": "2026-12-11",
- "generatedAt": "2026-12-11 10:19:33",
+ "generatedAt": "2026-12-11 11:03:09",
  "holding": {
   "code": "515650",
   "name": "消费50ETF富国",
   "buy": "2026-11-06",
   "buyPx": 1.133,
-  "lastPx": 1.207,
+  "lastPx": 1.203,
   "peak": 1.208,
-  "retPct": 6.53,
-  "ddPct": 0.08,
-  "ma20": 1.1663,
+  "retPct": 6.18,
+  "ddPct": 0.41,
+  "ma20": 1.1662,
   "t0": false,
   "canSell": true
  },
@@ -22,7 +22,7 @@
   "r60": 100.0,
   "streak5": 5,
   "score": 744.8,
-  "premium": 2.03,
+  "premium": 1.19,
   "allPass": true,
   "isPending": false,
   "isHolding": true,
@@ -55,7 +55,7 @@
    {
     "k": "溢价 ≤ 5%",
     "pass": true,
-    "cur": "+2.03%",
+    "cur": "+1.19%",
     "thr": "≤5%"
    },
    {
@@ -75,10 +75,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 5.92,
-   "cur": "回撤 0.08%",
+   "distPct": 5.59,
+   "cur": "回撤 0.41%",
    "thr": "≥ 6%",
-   "distText": "还需回落 5.92%（峰值 1.208）"
+   "distText": "还需回落 5.59%（峰值 1.208）"
   },
   {
    "id": "跌破MA20",
@@ -87,10 +87,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 3.37,
-   "cur": "1.207",
-   "thr": "MA20=1.1663",
-   "distText": "还需跌 3.37% 破 MA20"
+   "distPct": 3.06,
+   "cur": "1.203",
+   "thr": "MA20=1.1662",
+   "distText": "还需跌 3.06% 破 MA20"
   }
  ],
  "anyTriggered": false,
