@@ -580,11 +580,12 @@ def _parse_perf_md(md_path):
     return perf
 
 
-def load_gap1_results():
-    """读取 results_gap1/（高开>1%不买版）的绩效、曲线、规避次数。"""
+def load_gap1_results(names=None):
+    """读取 results_gap1/（高开>1%不买版）的绩效、曲线、规避次数、成交明细。"""
     import csv, json, time
+    names = names or {}
     out = {'available': False, 'perf': [], 'curve': {}, 'skipped': 0,
-           'skipped_detail': [], 'stamp': '', 'buys': 0}
+           'skipped_detail': [], 'stamp': '', 'buys': 0, 'trades': []}
     if not os.path.isdir(MOM_GAP_RESULTS):
         return out
     out['available'] = True
@@ -601,6 +602,21 @@ def load_gap1_results():
                         pass
         except Exception as e:
             print(f'[momentum] 解析高开版曲线失败: {e}')
+    # 高开版成交明细（与基准版同格式，供交易明细区切换对比）
+    tr = os.path.join(MOM_GAP_RESULTS, 'trade_records.csv')
+    if os.path.exists(tr):
+        try:
+            with open(tr, encoding='utf-8-sig') as f:
+                rows = list(csv.DictReader(f))
+            rows.reverse()  # 最新在前
+            for r in rows:
+                code = r.get('code', '')
+                out['trades'].append([
+                    r.get('signal_date', ''), r.get('exec_date', ''),
+                    r.get('action', ''), code, names.get(code, code),
+                    r.get('result', ''), r.get('detail', '')])
+        except Exception as e:
+            print(f'[momentum] 解析高开版成交明细失败: {e}')
     sj = os.path.join(MOM_GAP_RESULTS, 'gap1_summary.json')
     if os.path.exists(sj):
         try:
@@ -755,7 +771,7 @@ def load_momentum_results(names=None):
     except Exception:
         pass
     # 高开1%过滤版对照数据
-    out['gap1'] = load_gap1_results()
+    out['gap1'] = load_gap1_results(names)
     # 买卖信号实时判定（纯展示层，由 live_signal.py 只读生成，不改回测口径）
     rps_data = os.path.normpath(os.path.join(MOM_RESULTS, '..', '..', 'etf_rps', 'data'))
     ls_path = os.path.join(rps_data, 'live_signals.json')
@@ -1174,6 +1190,7 @@ tr:hover td{background:#fafafa}
 <details class="safe-detail" style="margin-top:12px"><summary>回撤 / 持仓变化（原图）</summary><div id="momCurves"></div></details></div>
 
 <div class="panel" id="sec-mom-trades"><h2>⑬ 交易明细 <span style="font-size:11px;color:var(--muted);font-weight:400">T日收盘信号 → T+1开盘成交 · 轮次卡片（同RPS轮动）</span></h2>
+<div class="tabs" id="momTradeTabs"></div>
 <div class="scroll" style="max-height:520px;overflow:auto"><div id="momTrades"></div></div>
 <div class="note" id="momTradesNote"></div></div>
 
@@ -1725,6 +1742,11 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
 
   function render(){
   const R=modeR();
+  // 明细版本徽章：与所选策略版本一致，和基准版明确区分
+  const rpsVerBadge=mode==='gap'
+    ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:var(--gold);color:#fff">高开1%版</span>`
+    : `<span class="tag" style="font-size:10px;padding:2px 7px">基准版</span>`;
+  const rpsVerLabel=mode==='gap'?'高开1%版（买入日开盘涨幅>1%放弃信号）':'基准版（不设高开过滤）';
   const full=R.curve;
   const curve=sliceCurve(full,range);
   if(!curve.length){el.innerHTML='<div style="color:var(--muted);font-size:12px">该区间无数据</div>';return;}
@@ -1804,7 +1826,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     let hd=0;
     for(let j=full.length-1;j>=0 && full[j].pos===H.code;j--) hd++;
     hld=`<div class="trade-card hold" style="margin:8px 0 12px">
-      <div class="hd"><b>当前持有 · ${H.name} <span class="code">${H.code}</span></b>
+      <div class="hd"><b>${rpsVerBadge} 当前持有 · ${H.name} <span class="code">${H.code}</span></b>
         <span class="${cls(pnl)}" style="font-size:14px">浮盈 ${pnl>0?'+':''}${fmt(pnl)}%</span></div>
       <div class="pxrow">
         <span class="px">买入 <b>${H.buy}</b> @ <b>${H.buy_px}</b></span>
@@ -1818,7 +1840,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   }
   const trades=periodTrades.slice(0,16).map(t=>{
     const sellPx=t.sell_px!=null?t.sell_px:t.last_px;
-    return `<div class="trade-card"><div class="hd"><b>${t.name} <span class="code">${t.code}</span>${t.t0?' <span class="tag b" style="font-size:10px;padding:2px 6px">T+0</span>':''}</b><span class="${cls(t.ret)}">${t.ret>0?'+':''}${fmt(t.ret)}%</span></div>
+    return `<div class="trade-card"><div class="hd"><b>${rpsVerBadge} ${t.name} <span class="code">${t.code}</span>${t.t0?' <span class="tag b" style="font-size:10px;padding:2px 6px">T+0</span>':''}</b><span class="${cls(t.ret)}">${t.ret>0?'+':''}${fmt(t.ret)}%</span></div>
       <div class="pxrow">
         <span class="px">买 <b>${t.buy}</b> @ <b>${t.buy_px}</b></span>
         <span class="px">卖 <b>${t.end}</b> @ <b>${sellPx}</b></span>
@@ -1873,7 +1895,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     benchBlock+ovBlock+gapBlock+
     (R.premiumFiltered&&R.premiumFiltered.length?`<div class="note" style="border-left:3px solid var(--red)"><b>高溢价剔除（共 ${R.premiumFiltered.length} 次）</b>：信号日溢价率&gt;${R.premiumThreshold||5}% 的候选被剔除，按趋势分顺延下一名；口径=收盘价/当日单位净值−1，净值缺失不过滤。<div style="margin-top:4px;color:var(--muted)">${R.premiumFiltered.slice(0,6).map(x=>`${x.date} ${x.name||x.code} <b class="up">+${x.premium}%</b>`).join(' · ')}${R.premiumFiltered.length>6?' ...':''}</div></div>`:'')+
     `<div class="note">买入：${R.buyRule}${R.gapLimit?`<br>追高过滤：开盘高开>${R.gapLimit}% 放弃`:''}<br>卖出：${R.sellRule}（回撤6%按持仓期盘中最高价→当日收盘价判定，盘中插针收盘收回不卖；跌破MA20按收盘价判定）<br><span style="color:var(--ink)">红线=策略净值（空仓持币）${bSeries.length?'，彩色虚线=所选指数':''}${ovPts?'，金色虚线=叠加对照版':''}</span></div>`+
-    `<div style="margin-top:12px"><b style="font-size:13px">轮动明细（区间内，最近16轮）</b></div>`+(hld+trades||'<div class="note">该区间无交易</div>')+
+    `<div style="margin-top:12px"><b style="font-size:13px">轮动明细 · ${rpsVerLabel}</b> <span style="font-size:11px;color:var(--muted)">（区间内，最近16轮；用上方版本按钮切换基准/高开1%版）</span></div>`+(hld+trades||'<div class="note">该区间无交易</div>')+
     (periodTrades.length>16?`<div class="note">区间内共 ${periodTrades.length} 轮，仅展示最近16轮</div>`:'')+
     safeSegBlock;
   }
@@ -2150,15 +2172,15 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     '交易次数':'成功买入股票ETF的次数（卖出后直接持币）',
     '平均持仓天数':'每次买入到卖出的平均交易日数',
     '年化换手率':'年化买入次数（买满100%仓计1次）',
-    '现金持仓比例':'空仓持币交易日÷总交易日',
     '股票型ETF持仓比例':'风险持仓交易日÷总交易日',
-    '交易成本总额':'佣金(万2.5/笔最低5元)＋滑点成本的合计',
   };
+  const perfHide=new Set(['交易成本总额','现金持仓比例']); // 用户要求隐藏这两块指标
+  const perfShow=perf.filter(([k])=>!perfHide.has(k));
   if(perf.length){
     const hi=['累计收益率','年化收益率','夏普比率','卡玛比率','胜率','盈亏比'];
     document.getElementById('momPerf').innerHTML=
       '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:9px">'+
-      perf.map(([k,v])=>`<div title="${DEF[k]||''}" style="cursor:help;background:${hi.includes(k)?'#fef2f2':'#fafafa'};border:1px solid ${hi.includes(k)?'#fecaca':'var(--line)'};border-radius:10px;padding:10px 12px"><div style="font-size:11px;color:var(--muted)">${k} <span style="opacity:.5">ⓘ</span></div><div style="font-size:19px;font-weight:800;color:${hi.includes(k)?'var(--red)':'var(--ink)'}">${v}</div></div>`).join('')+'</div>'+
+      perfShow.map(([k,v])=>`<div title="${DEF[k]||''}" style="cursor:help;background:${hi.includes(k)?'#fef2f2':'#fafafa'};border:1px solid ${hi.includes(k)?'#fecaca':'var(--line)'};border-radius:10px;padding:10px 12px"><div style="font-size:11px;color:var(--muted)">${k} <span style="opacity:.5">ⓘ</span></div><div style="font-size:19px;font-weight:800;color:${hi.includes(k)?'var(--red)':'var(--ink)'}">${v}</div></div>`).join('')+'</div>'+
       '<details style="margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:8px 12px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--blue)">📖 指标释义 / 评分 · 绝对动量 · 平仓条件（点开看）</summary>'+
       '<div style="font-size:11px;line-height:1.9;color:var(--muted);margin-top:8px">'+
       '<b style="color:var(--ink)">五指标横截面评分（0–100）</b>：M1=20日涨幅、M2=价格/MA20−1、M3=价格/MA20(t−5)−1、M4=MA20/MA60−1、M5=MA20/MA60(t−5)−1；每日对全池合格ETF各自排百分位(并列取平均)，按权重 30%/15%/10%/30%/15% 加权得总分。<br>'+
@@ -2330,52 +2352,81 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   if(charts.positions)ch+=`<div><b style="font-size:12px">持仓变化</b><br><img src="${charts.positions}" style="width:100%;max-width:900px;border:1px solid var(--line);border-radius:8px;margin-top:6px"></div>`;
   document.getElementById('momCurves').innerHTML=ch||'<div class="note">图表尚未生成</div>';
 
-  // ---- 交易明细：BUY/SELL 配对成轮次卡片（与 RPS 轮动明细同格式），动作/结果全中文 ----
-  const trades=M.trades||[];
-  const okN=trades.filter(t=>t[5]==='OK').length;
+  // ---- 交易明细：BUY/SELL 配对成轮次卡片（基准版 / 高开1%版切换，与 RPS 轮动明细同格式）----
   const pick=(s,k)=>{const m=(s||'').match(new RegExp(k+'=([^ ]+)'));return m?m[1]:'';};
-  // trades 已倒序(最新在前) → 转正序按 BUY/SELL 配对
-  const asc=trades.slice().reverse();
-  const rounds=[], open={};
-  for(const t of asc){
-    if(t[5]!=='OK') continue;
-    const det=t[6]||'', px=pick(det,'px'), score=pick(det,'score'), why=pick(det,'why');
-    if(t[2]==='BUY_STOCK'){
-      // 上一轮未平仓先按"持有中"收尾（正常情况下不会发生）
-      if(open[t[3]]) rounds.push({...open[t[3]], selling:false});
-      // t[0]=信号日(T日收盘确认)  t[1]=成交日(T+1开盘)；买入动作展示成交日，买入信号展示信号日
-      open[t[3]]={name:t[4],code:t[3],sig:t[0],buy:t[1],buyPx:px,score:score,why:why,selling:false};
-    }else if(t[2]==='SELL_STOCK'){
-      const o=open[t[3]];
-      if(o){rounds.push({...o,sell:t[1],sellPx:px,reason:why,hold:pick(det,'hold').replace('d',''),ret:pick(det,'ret'),selling:true});delete open[t[3]];}
+  const gapAvail=!!(M.gap1&&M.gap1.trades&&M.gap1.trades.length);
+  let momTradeMode='base';
+  const buildRounds=(trades)=>{
+    const okN=trades.filter(t=>t[5]==='OK').length;
+    const asc=trades.slice().reverse(); // 最新在前 → 转正序按 BUY/SELL 配对
+    const rounds=[], open={};
+    for(const t of asc){
+      if(t[5]!=='OK') continue;
+      const det=t[6]||'', px=pick(det,'px'), score=pick(det,'score'), why=pick(det,'why');
+      if(t[2]==='BUY_STOCK'){
+        if(open[t[3]]) rounds.push({...open[t[3]], selling:false});
+        // t[0]=信号日(T日收盘确认)  t[1]=成交日(T+1开盘)；买入动作展示成交日，买入信号展示信号日
+        open[t[3]]={name:t[4],code:t[3],sig:t[0],buy:t[1],buyPx:px,score:score,why:why,selling:false};
+      }else if(t[2]==='SELL_STOCK'){
+        const o=open[t[3]];
+        if(o){rounds.push({...o,sell:t[1],sellPx:px,reason:why,hold:pick(det,'hold').replace('d',''),ret:pick(det,'ret'),selling:true});delete open[t[3]];}
+      }
     }
-  }
-  // 未平仓（当前持有）也列成卡片
-  for(const c in open) rounds.push({...open[c],selling:false});
-  rounds.reverse(); // 最新轮次在前
-  const sigBar=(r)=>{
+    for(const c in open) rounds.push({...open[c],selling:false}); // 未平仓（当前持有）
+    rounds.reverse(); // 最新轮次在前
+    return {rounds,okN};
+  };
+  const momSigBar=(r)=>{
     if(!r.why) return '';
-    // 买入信号=T日收盘确认(sig)，买入成交=T+1开盘(buy)；两者不同日，分别标注避免混淆
     return `<div class="sigbar"><span class="sigtag">买入信号 ${r.sig||r.buy}<span style="font-weight:400;opacity:.75">（收盘确认）</span></span><span>评分 <b style="color:var(--ink)">${r.score||'—'}</b></span><span>${r.why}</span></div>`;
   };
-  const cards=rounds.slice(0,24).map(r=>{
-    const ret=r.ret?`<span class="${cls(parseFloat(r.ret))}" style="font-size:14px;font-weight:800">${r.ret}</span>`:
-      `<span style="font-size:11px;color:var(--blue)">持有中</span>`;
-    const pxrow=`<div class="pxrow">
-      <span class="px">买入 <b>${r.buy}</b> @ <b>${r.buyPx||'—'}</b><span style="font-size:10px;color:var(--muted)"> T+1开盘</span></span>`+
-      (r.selling?`<span class="px">卖出 <b>${r.sell||'—'}</b> @ <b>${r.sellPx||'—'}</b></span>
-      <span class="px">持有 <b>${r.hold||'—'}</b> 天</span>
-      <span class="px">卖出原因 <b style="color:${String(r.reason).includes('止损')?'var(--green)':'var(--blue)'}">${r.reason||'—'}</b></span>`:'')+
-      `</div>`;
-    return `<div class="trade-card${r.selling?'':' hold'}" style="margin-bottom:9px">
-      <div class="hd"><b>${r.name} <span class="code">${r.code}</span></b>${ret}</div>
-      ${pxrow}${sigBar(r)}</div>`;
-  }).join('');
-  document.getElementById('momTrades').innerHTML=(cards||'<div class="note">暂无成交轮次</div>')+
-    (rounds.length>24?`<div class="note">共 ${rounds.length} 轮，仅展示最近 24 轮</div>`:'');
-  document.getElementById('momTradesNote').innerHTML=`共 ${rounds.length} 轮（买入→卖出配对，最新在前），其中已完成 ${rounds.filter(r=>r.selling).length} 轮、持有中 ${rounds.filter(r=>!r.selling).length} 轮。`+
-    `明细口径与 RPS 轮动一致：<b>买入信号</b>=T日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=T+1开盘（信号日与成交日为相邻两个交易日，不要混为一天）；<b>卖出原因</b>=7条平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 风控6止损 / 风控7移动止盈）。`+
-    `<b>持有</b>=买入成交日→卖出成交日的交易日数；<b>收益</b>=卖出价÷买入价−1（不含佣金/滑点，与净值曲线同口径）。原始执行 ${trades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
+  const renderMomTrades=()=>{
+    const isGap=momTradeMode==='gap'&&gapAvail;
+    const trades=isGap?M.gap1.trades:(M.trades||[]);
+    const {rounds,okN}=buildRounds(trades);
+    const verBadge=isGap
+      ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:var(--gold);color:#fff">高开1%版</span>`
+      : `<span class="tag" style="font-size:10px;padding:2px 7px">基准版</span>`;
+    const cards=rounds.slice(0,24).map(r=>{
+      const ret=r.ret?`<span class="${cls(parseFloat(r.ret))}" style="font-size:14px;font-weight:800">${r.ret}</span>`:
+        `<span style="font-size:11px;color:var(--blue)">持有中</span>`;
+      const pxrow=`<div class="pxrow">
+        <span class="px">买入 <b>${r.buy}</b> @ <b>${r.buyPx||'—'}</b><span style="font-size:10px;color:var(--muted)"> T+1开盘</span></span>`+
+        (r.selling?`<span class="px">卖出 <b>${r.sell||'—'}</b> @ <b>${r.sellPx||'—'}</b></span>
+        <span class="px">持有 <b>${r.hold||'—'}</b> 天</span>
+        <span class="px">卖出原因 <b style="color:${String(r.reason).includes('止损')?'var(--green)':'var(--blue)'}">${r.reason||'—'}</b></span>`:'')+
+        `</div>`;
+      return `<div class="trade-card${r.selling?'':' hold'}" style="margin-bottom:9px">
+        <div class="hd"><b>${verBadge} ${r.name} <span class="code">${r.code}</span></b>${ret}</div>
+        ${pxrow}${momSigBar(r)}</div>`;
+    }).join('');
+    // 高开版额外列规避清单，与基准版明确区分
+    let skipBlock='';
+    if(isGap){
+      const sk=M.gap1.skipped_detail||[];
+      const nameMap={};(M.gap1.trades||[]).forEach(t=>{if(t[3])nameMap[t[3]]=t[4];});
+      skipBlock=sk.length?`<details class="safe-detail" style="margin:10px 0"><summary>高开&gt;1% 规避清单：共 <b>${sk.length}</b> 次（点击展开）</summary>
+        <div style="color:var(--muted);font-size:11px;margin:6px 0 3px">当日拟买入标的开盘高开超过阈值 → 放弃该信号、继续持币；下一交易日按新信号另行建仓。</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px">${sk.slice().reverse().map(g=>`<span>${g.exec_date} ${nameMap[g.code]||g.code} 高开<b class="up">+${g.gap}%</b></span>`).join('')}</div></details>`:'';
+    }
+    document.getElementById('momTrades').innerHTML=(cards||'<div class="note">暂无成交轮次</div>')+
+      skipBlock+(rounds.length>24?`<div class="note">共 ${rounds.length} 轮，仅展示最近 24 轮</div>`:'');
+    const verTxt=isGap?'高开1%版（买入日开盘涨幅>1%则放弃信号）':'基准版（不设高开过滤）';
+    document.getElementById('momTradesNote').innerHTML=`当前显示：<b>${verTxt}</b> · 共 ${rounds.length} 轮（买入→卖出配对，最新在前），其中已完成 ${rounds.filter(r=>r.selling).length} 轮、持有中 ${rounds.filter(r=>!r.selling).length} 轮。`+
+      `明细口径：<b>买入信号</b>=T日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=T+1开盘（信号日与成交日为相邻两个交易日，不要混为一天）；<b>卖出原因</b>=7条平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 风控6止损 / 风控7移动止盈）。`+
+      `<b>持有</b>=买入成交日→卖出成交日的交易日数；<b>收益</b>=卖出价÷买入价−1（不含佣金/滑点，与净值曲线同口径）。原始执行 ${trades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
+  };
+  const mtTabs=document.getElementById('momTradeTabs');
+  if(gapAvail){
+    mtTabs.innerHTML=`<button data-mtmode="base" class="${momTradeMode==='base'?'on':''}">基准版</button><button data-mtmode="gap" class="${momTradeMode==='gap'?'on':''}">高开1%版（防追高）</button>`;
+    mtTabs.querySelectorAll('button').forEach(b=>{
+      b.onclick=()=>{
+        mtTabs.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+        momTradeMode=b.dataset.mtmode;renderMomTrades();
+      };
+    });
+  }else{mtTabs.style.display='none';}
+  renderMomTrades();
 
   // ---- 每日排名 Top10 ----
   const rank=M.ranking||{}, dates=Object.keys(rank).sort().reverse();
