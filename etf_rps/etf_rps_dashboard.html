@@ -74,6 +74,17 @@ tr:hover td{background:#fafafa}
 .rank-table .signal-col{width:78px;text-align:center}
 .rank-table .phase-col{width:84px;text-align:center}
 .rank-table .score-col{width:80px}
+.rank-table .live-col{width:96px}
+.rt-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-4px 0 14px;padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.rt-btn{border:0;border-radius:9px;background:var(--red);color:#fff;cursor:pointer;font:inherit;font-size:12px;font-weight:800;padding:8px 15px;box-shadow:0 2px 8px rgba(185,28,28,.20);transition:.15s}
+.rt-btn:hover{filter:brightness(1.08)}
+.rt-btn:disabled{opacity:.55;cursor:not-allowed}
+.rt-status{font-size:12px;color:var(--muted)}
+.rt-status.ok{color:var(--green);font-weight:700}
+.rt-status.err{color:var(--red);font-weight:700}
+.rt-note{font-size:11px;color:var(--muted);margin-left:auto}
+.rt-live-px{font-weight:800}
+.rt-live-chg{font-size:11px;font-weight:700;margin-left:4px}
 .rank-name{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden}
 .rank-name-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rank-name-sub{display:block;color:var(--muted);font-size:10px;font-weight:500}
@@ -278,6 +289,11 @@ tr:hover td{background:#fafafa}
 </style></head><body>
 <div class="shell">
 <div class="hero" id="sec-hero"><span class="eyebrow">ETF RELATIVE PRICE STRENGTH</span><h1>ETF RPS 趋势轮动看板</h1><span class="meta" id="meta"></span></div>
+<div class="rt-bar" id="rtBar">
+<button class="rt-btn" id="rtBtn" onclick="refreshLive()">⟳ 刷新实时行情</button>
+<span class="rt-status" id="rtStatus">点击后从行情源拉取全池现价与涨跌幅（仅供盘中参考）</span>
+<span class="rt-note">实时价不改变 RPS / 排名 / 信号，所有判定仍以收盘数据为准</span>
+</div>
 <div class="main-tabs" id="mainTabs"><button data-pane="daily" class="on">每日观察</button><button data-pane="strategy">RPS轮动</button><button data-pane="momentum">动量轮动</button></div>
 <div class="tabpane on" id="pane-daily">
 <div class="grid" id="cards"></div>
@@ -400,6 +416,55 @@ let curPeriod=3;
 const fmt=(v)=>Number(v||0).toFixed(1);
 const cls=(v)=>v>0?'up':(v<0?'down':'');
 const arrow=(m)=>m>0?`<span style="color:var(--red)">↑${m}</span>`:m<0?`<span style="color:var(--green)">↓${-m}</span>`:'<span style="color:var(--muted)">–</span>';
+
+// ===== 实时行情(只读展示层): 浏览器直连腾讯行情, 不改RPS/排名/信号/回测 =====
+let RT={},RTTime='';
+const symOf=(code)=> (code[0]==='5'?'sh':'sz')+code;
+const liveCell=(code)=>{
+  const q=RT[code];
+  if(!q) return '<span style="color:var(--muted)">—</span>';
+  const chgCls=q.chg>0?'up':(q.chg<0?'down':'');
+  const sign=q.chg>0?'+':'';
+  return `<span class="rt-live-px ${chgCls}">${q.px}</span><span class="rt-live-chg ${chgCls}">${sign}${q.chg}%</span>`;
+};
+async function refreshLive(){
+  const btn=document.getElementById('rtBtn'), st=document.getElementById('rtStatus');
+  if(!btn||!st)return;
+  btn.disabled=true; st.className='rt-status'; st.textContent='正在拉取全池实时行情…';
+  try{
+    const codes=(D.rankings||[]).map(r=>r.code);
+    if(!codes.length)throw new Error('无标的数据');
+    // 分批, 每批 60 只, 降低单次URL长度
+    const batches=[]; for(let i=0;i<codes.length;i+=60)batches.push(codes.slice(i,i+60));
+    const next={};
+    for(const b of batches){
+      const url='https://qt.gtimg.cn/q='+b.map(symOf).join(',')+'&_='+Date.now();
+      const resp=await fetch(url,{cache:'no-store'});
+      if(!resp.ok)throw new Error('行情接口返回 '+resp.status);
+      // 腾讯行情为 GBK 编码, 按字节解码避免名称乱码(本页只用价格/涨跌数字)
+      const buf=await resp.arrayBuffer();
+      const txt=new TextDecoder('gbk').decode(buf);
+      txt.split(';').forEach(line=>{
+        const m=line.match(/v_(?:sh|sz)(\d+)="([^"]*)"/);
+        if(!m)return;
+        const code=m[1], f=m[2].split('~');
+        const px=parseFloat(f[3]), chg=parseFloat(f[32]);
+        if(isFinite(px)&&px>0&&isFinite(chg)) next[code]={px:px.toFixed(3),chg:chg.toFixed(2)};
+      });
+    }
+    if(!Object.keys(next).length)throw new Error('未解析到有效行情');
+    RT=next;
+    RTTime=new Date().toLocaleString('zh-CN',{hour12:false});
+    st.className='rt-status ok';
+    st.textContent=`✓ 已更新 ${Object.keys(RT).length} 只 · ${RTTime} · 现价/涨跌为盘中快照`;
+    renderTable();
+  }catch(e){
+    st.className='rt-status err';
+    st.textContent='拉取失败：'+(e&&e.message||e)+'（请检查网络后重试）';
+  }finally{
+    btn.disabled=false;
+  }
+}
 
 // ===== 主标签: 每日观察 / RPS轮动 =====
 (function(){
@@ -623,11 +688,12 @@ function renderTable(){
     `<div class="res-legend">共振：<span class="lg"><i class="legend-dot strong"></i>强共振≥3周期</span><span class="lg"><i class="legend-dot medium"></i>中等2周期</span><span class="lg"><i class="legend-dot light"></i>轻度1周期</span><span class="head-tip">说明${resTip}</span></div>`;
   document.getElementById('rankIntro').innerHTML=intro;
   document.getElementById('rankTable').innerHTML=
-    `<colgroup><col class="rank-col"><col class="code-col"><col class="name-col"><col class="rps-col"><col class="streak-col"><col class="signal-col"><col class="phase-col"><col class="score-col"></colgroup>`+
-    `<thead><tr><th>#</th><th class="left">代码</th><th class="left">名称</th><th>${LABELS[p]}</th><th><span class="head-tip">强势天数<span class="tip-box">连续多少个交易日当前所选 RPS ≥ 90，用来判断趋势是否稳定。</span></span></th><th><span class="head-tip">信号<span class="tip-box">持有＝强势≥10天且当前RPS≥90；建仓＝强势≥3天且当前RPS≥90；观察＝当前RPS≥80但连续性不足；回避＝跌出前20、排名靠后或当前RPS&lt;60。</span></span></th><th><span class="head-tip">阶段<span class="tip-box">主升浪＝当前RPS≥90且强势≥10天；启动期＝强势≥3天且当前RPS≥90；分歧期＝跌出前10但仍在前20；退潮期＝跌出前20；下跌趋势＝当前RPS&lt;60。</span></span></th><th>趋势分</th></tr></thead><tbody>`+
+    `<colgroup><col class="rank-col"><col class="code-col"><col class="name-col"><col class="rps-col"><col class="live-col"><col class="streak-col"><col class="signal-col"><col class="phase-col"><col class="score-col"></colgroup>`+
+    `<thead><tr><th>#</th><th class="left">代码</th><th class="left">名称</th><th>${LABELS[p]}</th><th><span class="head-tip">实时<span class="tip-box">点击顶部「刷新实时行情」后，显示盘中现价与涨跌幅（红涨绿跌）。仅为参考快照，不参与 RPS / 排名 / 信号计算，一切判定以收盘为准。</span></span></th><th><span class="head-tip">强势天数<span class="tip-box">连续多少个交易日当前所选 RPS ≥ 90，用来判断趋势是否稳定。</span></span></th><th><span class="head-tip">信号<span class="tip-box">持有＝强势≥10天且当前RPS≥90；建仓＝强势≥3天且当前RPS≥90；观察＝当前RPS≥80但连续性不足；回避＝跌出前20、排名靠后或当前RPS&lt;60。</span></span></th><th><span class="head-tip">阶段<span class="tip-box">主升浪＝当前RPS≥90且强势≥10天；启动期＝强势≥3天且当前RPS≥90；分歧期＝跌出前10但仍在前20；退潮期＝跌出前20；下跌趋势＝当前RPS&lt;60。</span></span></th><th>趋势分</th></tr></thead><tbody>`+
     list.map((r,i)=>`<tr class="${resCls(r.res)}"><td>${i+1}</td><td class="left code">${r.code}</td>`+
       `<td class="left"><div class="rank-name"><div class="rank-name-text">${r.name}<span class="rank-name-sub">${r.theme} · 全池第${r.curRank}名 ${moveHtml(r.move,r.code)}</span></div></div></td>`+
       `<td class="up">${fmt(r.rps)}</td>`+
+      `<td class="live-cell">${liveCell(r.code)}</td>`+
       `<td><span class="streak-chip ${streakCls(r.streak)}">${r.streak}天</span></td>`+
       `<td><span class="sig-badge ${r.sig}">${r.sig}</span></td>`+
       `<td class="phase-txt phase-${r.phase}">${r.phase}</td>`+
