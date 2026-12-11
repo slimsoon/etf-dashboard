@@ -480,35 +480,7 @@ def main():
     if os.path.exists(rotation_live_path):
         try: payload['rotationLiveSignals'] = json.load(open(rotation_live_path, encoding='utf-8'))
         except Exception as e: print(f'[rotation_live] 读取失败: {e}')
-    portfolio_path = os.path.join(DATA, 'portfolio_cache.json')
-    if os.path.exists(portfolio_path):
-        try: payload['portfolio'] = json.load(open(portfolio_path, encoding='utf-8'))
-        except Exception: payload['portfolio'] = []
-    else:
-        payload['portfolio'] = []
-    sigstats_path = os.path.join(DATA, 'signal_stats.json')
-    if os.path.exists(sigstats_path):
-        try:
-            ss = json.load(open(sigstats_path, encoding='utf-8'))
-            # 给单 ETF 信号回测补中文名 (names 已在主流程获取)
-            for e in ss.get('etfSignals', []):
-                if e['code'] in names:
-                    e['name'] = names[e['code']]
-            # 给候选补中文名，并把归纳 note 里的代码替换为名称
-            for c in ss.get('insights', {}).get('candidates', []):
-                if c['code'] in names:
-                    c['name'] = names[c['code']]
-            notes = ss.get('insights', {}).get('notes', [])
-            for i, note in enumerate(notes):
-                for c in ss.get('insights', {}).get('candidates', []):
-                    if c.get('name') and c['code'] in note:
-                        notes[i] = note.replace(c['code'], c['name'])
-                        note = notes[i]
-            payload['signalStats'] = ss
-        except Exception:
-            payload['signalStats'] = None
-    else:
-        payload['signalStats'] = None
+    # 「持仓组合回测」「信号胜率统计」两个模块已移除，不再读取对应缓存
     if os.path.exists(rps_hist_path):
         try:
             snaps = json.load(open(rps_hist_path, encoding='utf-8'))
@@ -1142,7 +1114,7 @@ tr:hover td{background:#fafafa}
 <div class="mdoc-body">
 <table><thead><tr><th>趋势分口径</th><th>公式</th><th>用在哪</th></tr></thead><tbody>
 <tr><td>强度榜趋势分</td><td>八周期 RPS 之和 + 强势天数×6 + 连续前10天数×4</td><td>每日观察页：强度榜排序、潜伏/确认候选排序</td></tr>
-<tr><td><b>策略趋势分（本页）</b></td><td><b>RPS20 × 连续(RPS20≥90)天数 + RPS20 × 连续前10天数 × 0.5</b></td><td>回测选股、买入信号排序、持仓组合回测</td></tr>
+<tr><td><b>策略趋势分（本页）</b></td><td><b>RPS20 × 连续(RPS20≥90)天数 + RPS20 × 连续前10天数 × 0.5</b></td><td>回测选股、买入信号排序</td></tr>
 </tbody></table>
 <p>例：RPS20=98、连续强势 4 天、连续前10 3 天 → 98×4 + 98×3×0.5 = <b>539</b> 分。连续天数会中断重算，所以分数变化比单看 RPS 更敏感。</p>
 <p><b>买入</b>：RPS20&gt;95 且 RPS60&gt;80，且连续 3 个交易日进入 RPS20 前 5；多只同时合格时按趋势分降序，<b>信号日溢价率（收盘价/单位净值−1）&gt;5% 的候选剔除后顺延下一名</b>（2026-12-10 落地；净值缺失不过滤）。T 日收盘确认，<b>T+1 开盘价成交</b>，买入当天不可卖（T+0 品种除外）。高开过滤版额外要求开盘涨幅≤1%，超过则放弃信号。</p>
@@ -1156,15 +1128,12 @@ tr:hover td{background:#fafafa}
 <tr><td>平均持有</td><td>已结束交易的平均持有交易日数</td><td>决定资金周转节奏与止损纪律</td></tr>
 <tr><td>高开过滤版</td><td>同规则 + 买入日开盘涨幅&gt;1% 放弃信号（金色虚线叠加），及被规避的高开清单</td><td>对比追高代价；高开越多越容易次日被套</td></tr>
 <tr><td>空仓段</td><td>卖出后到下次买入前的区间，资金留作现金零收益</td><td>空仓多＝信号少，不必强行交易</td></tr>
-<tr><td>持仓组合回测</td><td>每日取 RPS20 前12 按主题聚合的前三方向，每方向选策略趋势分最高的 ETF 等权持有，统计持有 5/10/20 日收益</td><td>是独立实验，<b>不是主策略的实际持仓</b></td></tr>
-<tr><td>信号胜率统计</td><td>事件统计：信号日收盘买入、持有 N 个交易日收盘卖出；同一信号连续多日会重复计入</td><td>看不同阶段信号的期望收益，不等于单笔收益承诺</td></tr>
 </tbody></table>
 <p><b>一句话用法</b>：有买入信号 → 下一交易日开盘按信号 ETF 调仓；无信号 → 继续持有并盯回撤6%/MA20；触发卖出 → 转现金等待新信号。</p>
 </div></details>
 <div class="panel" id="sec-strategy-live"><h2>买卖信号实时判定 <span style="font-size:11px;color:var(--muted);font-weight:400">仅预判 · T日收盘确认 / T+1开盘执行 · 盘中未收盘会变动</span></h2>
 <div id="rotLive"></div></div>
 <div class="panel" id="sec-buy"><h2>买入信号 <span style="font-size:11px;color:var(--muted);font-weight:400">T日收盘确认 · T+1开盘执行；无待买信号时显示当前持仓</span></h2><div id="buySignal"></div></div>
-<div class="panel" id="sec-portfolio"><h2>持仓组合回测 <span style="font-size:11px;color:var(--muted);font-weight:400">主线前三方向各选趋势分最高 ETF · 与主策略同口径</span></h2><div id="portfolio"></div></div>
 <div class="panel" id="sec-replay"><h2>RPS轮动回测 <span id="replayMeta" style="font-size:11px;color:var(--muted);font-weight:400">趋势分选股 · 回撤6%/破MA20卖出</span></h2>
 <div class="rule-note"><b>卖出条件口径（回撤6%）</b>：以持仓期<span class="hl">最高价</span>（取盘中最高价 high）为基准，当<span class="hl">当日收盘价</span>相对该高点回撤 ≥ 6% 时卖出。<br>
 • <b>按收盘判定，不按盘中最低点</b>：盘中最低价曾跌到 −6% 以下、但收盘收回（收盘回撤不足6%）→ <b>不卖</b>；只有收盘价仍满足回撤 ≥6% 才触发。<br>
@@ -1173,7 +1142,6 @@ tr:hover td{background:#fafafa}
 • 实测中不少交易出现过「盘中回撤≥6% 但收盘收回」，按口径均<b>未卖出</b>——若按盘中最低点算，这些会被提前洗出。<br>
 • 另一卖出条件「跌破MA20」同样用<b>收盘价</b>判定：收盘价低于20日均线才卖，盘中跌破但收盘收回不算。</div>
 <div class="replay-tabs" id="replayTabs"></div><div class="range-tabs" id="rangeTabs"></div><div class="bench-sel" id="replayBench"></div><div id="replay"></div></div>
-<div class="panel" id="sec-signal"><h2>信号胜率统计 <span style="font-size:11px;color:var(--muted);font-weight:400" id="sigMeta"></span></h2><div id="sigStats"></div></div>
 </div>
 <div class="tabpane" id="pane-momentum"><div class="panel" id="sec-mom-live"><h2>⑩ 买卖信号实时判定 <span style="font-size:11px;color:var(--muted);font-weight:400">仅预判 · T日收盘确认 / T+1开盘执行 · 盘中未收盘会变动</span></h2>
 <div id="momLive"></div></div>
@@ -1338,7 +1306,7 @@ async function refreshLive(){
   if(!nav||!btn||!list)return;
   const GROUPS={
     daily:[['sec-hero','顶部总览'],['sec-decision','今日决策'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档']],
-    strategy:[['sec-strategy-live','买卖信号实时判定'],['sec-buy','买入信号'],['sec-portfolio','持仓组合回测'],['sec-replay','RPS轮动回测'],['sec-signal','信号胜率统计']],
+    strategy:[['sec-strategy-live','买卖信号实时判定'],['sec-buy','买入信号'],['sec-replay','RPS轮动回测']],
     momentum:[['sec-mom-live','买卖信号实时判定'],['sec-mom-perf','回测绩效总览'],['sec-mom-curves','净值曲线'],['sec-mom-trades','交易明细'],['sec-mom-ranking','每日排名快照'],['sec-mom-disclosure','数据口径与风险提示']]
   };
   let cur='daily';
@@ -1679,25 +1647,6 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     `</div>`;
 })();
 
-// ===== 持仓组合回测 =====
-(function(){
-  const el=document.getElementById('portfolio');
-  const P=D.portfolio||[];
-  if(!P.length){el.innerHTML='<div style="color:var(--muted);font-size:12px">组合回测数据未生成</div>';return;}
-  const cards=P.map(p=>`<div class="card" style="min-width:200px"><div class="lab">持有 ${p.holdDays} 日</div><div class="big ${cls(p.avgReturn)}" style="font-size:20px">${p.avgReturn>0?'+':''}${fmt(p.avgReturn)}%</div><div class="sub">胜率 ${fmt(p.winRate)}% · 样本 ${p.samples}</div></div>`).join('');
-  const recent=P[0]&&P[0].recent||[];
-  const rows=recent.map(r=>`<tr><td>${r.date}</td><td>${r.end}</td><td class="${cls(r.ret)}">${r.ret>0?'+':''}${fmt(r.ret)}%</td><td>${r.picks.map(p=>p.name+(p.trend!=null?` <span style="color:var(--muted);font-size:10px">趋势分${Number(p.trend).toFixed(0)}</span>`:'')).join(' / ')}</td></tr>`).join('');
-  const best=P.reduce((a,b)=>(b.avgReturn||0)>(a.avgReturn||0)?b:a,P[0]);
-  el.innerHTML=`<div class="grid" style="margin-bottom:12px">${cards}</div>`+
-   `<div class="note" style="margin-top:0">每日取 RPS20 前12 按主题聚合的前三方向，每方向选 <b>趋势分最高</b> ETF 等权持有（与主RPS轮动同口径：RPS20×连续强势天数 + RPS20×连续前10天数×0.5）。样本覆盖 ${P[0]?P[0].samples:0} 个交易日。</div>`+
-   (rows?`<table style="margin-top:10px"><thead><tr><th>买入日</th><th>卖出日</th><th>组合收益</th><th>持仓ETF（括号内为选股趋势分）</th></tr></thead><tbody>${rows}</tbody></table>`:'')+
-   `<div class="note" style="margin-top:12px"><b>如何指导买卖（结论）</b><br>`+
-   `① <b>持有周期</b>：实测持有 ${best.holdDays} 日最优（平均 ${best.avgReturn>0?'+':''}${fmt(best.avgReturn)}% / 胜率 ${fmt(best.winRate)}%），明显优于短周期——5日 ${P[0]&&P[0].avgReturn>0?'+':''}${fmt(P[0]?P[0].avgReturn:0)}% 基本是噪音。<br>`+
-   `② <b>方向而非账户</b>：表格每一行是独立观察仓（每日开新样本、各自持有），重叠不是反复买卖。看最新一行的三个主题方向，作为「当前主线」参考。<br>`+
-   `③ <b>与主策略配合</b>：主轮动是单持仓、带6%回撤/破MA20止损；本组合是3只等权、无择时、无停泊。当本组合最新方向与主策略持仓共振时更可信；不共振时只观察、不追。<br>`+
-   `④ <b>风险</b>：最差样本 ${fmt(P[P.length-1]?P[P.length-1].worst.ret:0)}%（${P[P.length-1]?P[P.length-1].worst.date:''}），组合无止损机制，不可照搬满仓持有。</div>`;
-})();
-
 // ===== RPS轮动回测（原版 / 高开过滤版 / 时间区间 / 等权对比） =====
 (function(){
   const el=document.getElementById('replay');
@@ -1938,70 +1887,6 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   render();
 })();
 
-// ===== 信号胜率统计 =====
-(function(){
-  const el=document.getElementById('sigStats');
-  const M=document.getElementById('sigMeta');
-  const S=D.signalStats;
-  if(!el)return;
-  if(!S||!S.signalSummary||!S.signalSummary.length){el.innerHTML='<div class="note">信号统计未生成，请运行 python signal_stats.py</div>';return;}
-  const pct=(v)=>`${v>0?'+':''}${fmt(v)}%`;
-  const rcls=(v)=>v>0?'up':(v<0?'down':'');
-  if(M)M.textContent=`${S.meta.start} 至 ${S.meta.end} · ${S.meta.samples} 个信号样本 · ${S.meta.poolSize} 只 ETF`;
-
-  const card=(row)=>{
-    const sig=row.signal;
-    const rows=row.stats.map(st=>`<div class="srow"><span>持有 ${st.holdDays} 日</span><span><b class="${rcls(st.avgReturn)}">${pct(st.avgReturn)}</b> <span style="color:var(--muted);font-size:11px">· 胜率 ${fmt(st.winRate)}% · 样本 ${st.count}</span></span></div>`).join('');
-    return `<div class="sig-card"><h4><span class="sig sig-${sig}" style="font-size:12px">${sig}</span></h4>${rows}</div>`;
-  };
-  const summary=S.signalSummary.map(card).join('');
-
-  // 滚动窗口表
-  let rollingHtml='';
-  if(S.rolling&&S.rolling.length){
-    const heads=['窗口'].concat(S.meta.holdDays.map(h=>`持有${h}日`));
-    const body=S.rolling.map(r=>{
-      const cells=S.meta.holdDays.map(h=>{
-        const st=r.stats.find(x=>x.holdDays===h);
-        if(!st||!st.count)return '<td>—</td>';
-        const bst=r.bestHoldDays===h;
-        return `<td class="${rcls(st.avgReturn)}" ${bst?'style="background:#fffbeb"':''}>${pct(st.avgReturn)}<br><span style="font-size:10px;color:var(--muted);font-weight:400">胜率${fmt(st.winRate)}% · ${st.count}次</span></td>`;
-      }).join('');
-      return `<tr><td>${r.label}${r.bestHoldDays?` <span class="tag y" style="font-size:10px;padding:1px 6px">最优${r.bestHoldDays}日</span>`:''}</td>${cells}</tr>`;
-    }).join('');
-    rollingHtml=`<div style="margin-top:14px"><b style="font-size:13px">滚动窗口 · 最优持有天数</b><div class="scroll" style="max-height:none"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div></div>`;
-  }
-
-  // 单 ETF 回测 (下拉)
-  let etfHtml='';
-  const items=S.etfSignals||[];
-  const preferred=items.find(x=>x.currentSignal==='持有')||items.find(x=>x.currentSignal==='建仓')||items[0];
-  if(items.length){
-    etfHtml=`<div style="margin-top:14px"><b style="font-size:13px">单 ETF 信号回测</b> <select class="sig-select" id="sigEtf"></select><div id="sigEtfBody"></div></div>`;
-  }
-
-  const notes=(S.insights&&S.insights.notes||[]).map(n=>`<div>${n}</div>`).join('');
-  el.innerHTML=(notes?`<div class="sig-note">${notes}</div>`:'')+
-    `<div class="sig-grid">${summary}</div>`+rollingHtml+etfHtml+
-    `<div class="note">信号定义：${S.meta.rule}<br>收益=信号日收盘买入，持有 N 个交易日后的收盘卖出；胜率为收益>0 的样本占比。同一信号连续多日会重复计入样本，属事件统计而非独立交易。</div>`;
-
-  if(items.length){
-    const sel=document.getElementById('sigEtf');
-    const body=document.getElementById('sigEtfBody');
-    sel.innerHTML=items.map(e=>`<option value="${e.code}">${e.name||e.code}（${e.code}）</option>`).join('');
-    const pref=items.indexOf(preferred);
-    if(pref>=0)sel.selectedIndex=pref;
-    const render=()=>{
-      const e=items.find(x=>x.code===sel.value);
-      if(!e)return;
-      const stats=e.stats.map(st=>`<span class="tag ${st.avgReturn>0?'':'g'}" style="font-size:11px">持有${st.holdDays}日 ${pct(st.avgReturn)} · 胜率${fmt(st.winRate)}% · ${st.count}次</span>`).join('');
-      const recent=(e.recentSignals||[]).slice(0,6).map(r=>`<div class="recent-sig"><b>${r.date}</b><span class="sig sig-${r.signal}" style="font-size:10px;padding:1px 5px">${r.signal}</span><span>RPS20 ${fmt(r.rps20)} · 连${r.streak}天 · 10日${r.ret10!=null?pct(r.ret10):'—'}</span></div>`).join('');
-      body.innerHTML=`<div style="font-size:12px;color:var(--muted);margin:8px 0 6px">当前信号：<span class="sig sig-${e.currentSignal}" style="font-size:11px">${e.currentSignal}</span> · RPS20=${fmt(e.currentRps20)} · 强势 ${e.currentStreak} 天</div><div class="tags">${stats}</div><div style="margin-top:8px"><b style="font-size:12px">近期信号</b>${recent||'<div class="note">暂无</div>'}</div>`;
-    };
-    sel.onchange=render;render();
-  }
-})();
-
 // ===== 历史日报归档 =====
 (function(){
   const el=document.getElementById('archDates');
@@ -2158,30 +2043,11 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   }
   const momStatus=document.getElementById('momStatus');if(momStatus)momStatus.innerHTML=statusHtml;
 
-  // ---- 绩效指标 ----
+  // ---- 绩效指标卡已按用户要求全部移除，仅保留策略规则释义 ----
   const perf=M.perf||[], contrib=M.contrib||[];
-  const DEF={
-    '累计收益率':'期末权益÷初始资金−1；含全部交易成本与滑点',
-    '年化收益率':'(1+累计收益)^(252/交易日数)−1',
-    '最大回撤':'权益从历史最高点回落的最大幅度（负值）',
-    '夏普比率':'(年化收益−无风险利率2%)÷年化波动率；越高越好',
-    '卡玛比率':'年化收益÷|最大回撤|；越高越好',
-    '年化波动率':'日收益标准差×√252',
-    '胜率':'盈利卖出笔数÷总配对笔数',
-    '盈亏比':'平均盈利幅度÷平均亏损幅度',
-    '交易次数':'成功买入股票ETF的次数（卖出后直接持币）',
-    '平均持仓天数':'每次买入到卖出的平均交易日数',
-    '年化换手率':'年化买入次数（买满100%仓计1次）',
-    '股票型ETF持仓比例':'风险持仓交易日÷总交易日',
-  };
-  const perfHide=new Set(['交易成本总额','现金持仓比例']); // 用户要求隐藏这两块指标
-  const perfShow=perf.filter(([k])=>!perfHide.has(k));
   if(perf.length){
-    const hi=['累计收益率','年化收益率','夏普比率','卡玛比率','胜率','盈亏比'];
     document.getElementById('momPerf').innerHTML=
-      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:9px">'+
-      perfShow.map(([k,v])=>`<div title="${DEF[k]||''}" style="cursor:help;background:${hi.includes(k)?'#fef2f2':'#fafafa'};border:1px solid ${hi.includes(k)?'#fecaca':'var(--line)'};border-radius:10px;padding:10px 12px"><div style="font-size:11px;color:var(--muted)">${k} <span style="opacity:.5">ⓘ</span></div><div style="font-size:19px;font-weight:800;color:${hi.includes(k)?'var(--red)':'var(--ink)'}">${v}</div></div>`).join('')+'</div>'+
-      '<details style="margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:8px 12px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--blue)">📖 指标释义 / 评分 · 绝对动量 · 平仓条件（点开看）</summary>'+
+      '<details style="margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:8px 12px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--blue)">📖 评分 · 绝对动量 · 平仓条件（点开看）</summary>'+
       '<div style="font-size:11px;line-height:1.9;color:var(--muted);margin-top:8px">'+
       '<b style="color:var(--ink)">五指标横截面评分（0–100）</b>：M1=20日涨幅、M2=价格/MA20−1、M3=价格/MA20(t−5)−1、M4=MA20/MA60−1、M5=MA20/MA60(t−5)−1；每日对全池合格ETF各自排百分位(并列取平均)，按权重 30%/15%/10%/30%/15% 加权得总分。<br>'+
       '<b style="color:var(--ink)">绝对动量（开仓过滤）</b>：评分≥75 且同时满足 5 条——20日涨幅&gt;0、价格&gt;MA20、MA20&gt;MA60、价格&gt;MA20(t−5)、MA20&gt;MA60(t−5)。全按评分降序取第一个全部通过的ETF；<b>高溢价剔除</b>：溢价率＝收盘价/单位净值−1，&gt;5% 的候选剔除后顺延下一名（净值缺失不过滤）。<br>'+
