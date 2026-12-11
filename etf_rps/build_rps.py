@@ -2139,21 +2139,34 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     if(rk==='ytd'){const y=c[c.length-1].d.slice(0,4);const i=c.findIndex(p=>p.d>=y+'-01-01');return c.slice(i<0?0:i);}
     const r=RANGES.find(x=>x.k===rk);return c.slice(Math.max(0,c.length-(r?r.n:c.length)));
   }
-  // 无费用净值曲线：与 RPS 轮动同口径——起点=1，逐日盯市收益累乘，空仓零收益，不含佣金/滑点。
-  // 现有 curve 的 eq 是"扣费后账户权益"；持仓日 cash=0，故 close=eq/shares 为真实收盘价。
-  // 换仓首日以当日收盘价为基准(不计当日收益)，其后按同标的收盘价逐日累乘。
+  // 无费用净值曲线：与 RPS 轮动同口径——起点=1，逐日账户收益累乘，空仓零收益，不含佣金/滑点。
+  // 关键：必须用「真实账户逐日收益」(eq[i]/eq[i-1]-1)，它会完整保留换仓日的隔夜跳空——那是真实市场
+  //   波动，不是费用。原错误算法用「同标的收盘价/前收盘价」并在换仓日记 0，把 102 个换仓日的跳空
+  //   全部抹掉，导致虚高到 +1858%（真实含费 +434.8%）。
+  // 去费用方式：在成交当日，把该日实际佣金(fee)与滑点按权益比例加回，得到不含交易成本的收益。
   const noFeeCurve=(()=>{
     if(!curve.length)return [];
-    let eq=1, prevCode=null, prevClose=null;
-    return curve.map(p=>{
-      let dayEq=0;
-      const holding=p.code&&p.code!=='CASH'&&(p.shares||0)>0;
-      if(holding){
-        const close=p.eq/p.shares;
-        if(p.code===prevCode&&prevClose>0) dayEq=close/prevClose-1;
-        prevCode=p.code;prevClose=close;
-      }else{prevCode=null;prevClose=null;}
-      eq*=(1+dayEq);
+    // 汇总每个成交日的佣金(元)与成交笔数（t[1]=成交日, t[5]=结果, t[6]=detail 含 fee=）
+    const feeByDay={}, nByDay={};
+    (M.trades||[]).forEach(t=>{
+      if((t[5]||'')!=='OK')return;
+      const d=t[1]; if(!d)return;
+      const m=(t[6]||'').match(/fee=([\d.]+)/);
+      feeByDay[d]=(feeByDay[d]||0)+(m?parseFloat(m[1]):0);
+      nByDay[d]=(nByDay[d]||0)+1;
+    });
+    const SLIP=0.0005; // 滑点 0.05%，买卖各计一次
+    let eq=1;
+    return curve.map((p,i)=>{
+      if(i>0){
+        let r=p.eq/curve[i-1].eq;             // 真实账户当日收益（含换仓跳空）
+        const n=nByDay[p.d]||0;
+        if(n){
+          const fr=(feeByDay[p.d]||0)/curve[i-1].eq + n*SLIP; // 当日费用率
+          if(fr>0&&fr<0.2) r=r/(1-fr);        // 剔除佣金+滑点
+        }
+        eq*=r;
+      }
       return {d:p.d,eq:eq,code:p.code,state:p.state};
     });
   })();
