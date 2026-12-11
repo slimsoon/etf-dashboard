@@ -360,6 +360,13 @@ def main():
     for r in sorted(resonance, key=lambda x: x['rps'][3], reverse=True):
         if r['theme'] not in short_themes: short_themes.append(r['theme'])
     short_themes = short_themes[:3]
+    # 短线异动主题的成分 ETF：池内该主题按 RPS20 降序前 5（rows 已按 RPS20 降序）
+    short_term_members = {}
+    for t in short_themes:
+        short_term_members[t] = [
+            {'code': r['code'], 'name': r['name']}
+            for r in [x for x in rows if x['theme'] == t][:5]
+        ]
 
     # 潜伏观察 / 确认介入
     watch = [r for r in rows if r['rps'].get(5,0)>=85 and r['rps'].get(10,0)>=70 and r['rps'].get(20,0)<60]
@@ -444,12 +451,12 @@ def main():
             'mainlines': mainlines, 'mainlineMembers': mainline_members,
             'action': action, 'position': pos, 'risk': risk,
             'topName': rows[0]['name'] if rows else '', 'topStreak': rows[0]['streak'] if rows else 0,
-            'shortTermMainlines': short_themes,
+            'shortTermMainlines': short_themes, 'shortTermMembers': short_term_members,
             'weeklyChanges': weekly,
             'prevMainlines': prev_main or [],
             'mainlineRule': '中期主线按 RPS20 前 12 的主题聚合；主题按 ETF 名称关键词归类，非申万行业；“其他”为未命中关键词的兜底类',
             'mainlineChangeRule': '箭头对比上一交易日主线前三：红↑=新晋/排名上升，绿↓=跌出/排名下降，灰→=仍在前三且排名不变',
-            'shortTermRule': '短线异动主线按 RPS3/5/10 共振候选中 RPS3 领先的不同主题取前三',
+            'shortTermRule': '短线异动主线按 RPS3/5/10 共振候选中 RPS3 领先的不同主题取前三；下方成分＝池内该主题按 RPS20 排序前 5 只',
         },
         'earlyAlerts': {
             'watch': watch[:6], 'confirm': confirm[:8],
@@ -1119,16 +1126,6 @@ tr:hover td{background:#fafafa}
 <p>例：RPS20=98、连续强势 4 天、连续前10 3 天 → 98×4 + 98×3×0.5 = <b>539</b> 分。连续天数会中断重算，所以分数变化比单看 RPS 更敏感。</p>
 <p><b>买入</b>：RPS20&gt;95 且 RPS60&gt;80，且连续 3 个交易日进入 RPS20 前 5；多只同时合格时按趋势分降序，<b>信号日溢价率（收盘价/单位净值−1）&gt;5% 的候选剔除后顺延下一名</b>（2026-12-10 落地；净值缺失不过滤）。T 日收盘确认，<b>T+1 开盘价成交</b>，买入当天不可卖（T+0 品种除外）。高开过滤版额外要求开盘涨幅≤1%，超过则放弃信号。</p>
 <p><b>卖出</b>：持仓期盘中最高价回撤≥6%（按当日收盘判定）或收盘价跌破 MA20，具体口径见下方「卖出条件口径」；触发后资金<b>留作现金</b>（零收益、无交易成本），实盘货币 ETF 停泊由用户自行操作，回测不代为模拟。</p>
-<table><thead><tr><th>指标</th><th>含义</th><th>怎么用</th></tr></thead><tbody>
-<tr><td>累计收益</td><td>逐日盯市复利：持仓日按收盘价变化计涨跌；空仓日按现金 0 收益处理</td><td>与官网「交易收益连乘、空仓不计」口径不同，数值不要直接比</td></tr>
-<tr><td>净值</td><td>1 + 累计收益/100</td><td>本金 × 净值 ≈ 期末金额</td></tr>
-<tr><td>最大回撤 MDD</td><td>净值从历史最高点到最低点的最大跌幅</td><td>衡量最坏阶段；回撤过大要降低仓位或缩短持有</td></tr>
-<tr><td>胜率</td><td>盈利笔数 ÷ 已结束交易笔数</td><td>小样本波动大，必须结合平均收益一起看</td></tr>
-<tr><td>轮次</td><td>已完成「买入→卖出」的交易笔数，不含当前持仓与空仓段</td><td>轮次太少说明信号稀疏，结论参考价值有限</td></tr>
-<tr><td>平均持有</td><td>已结束交易的平均持有交易日数</td><td>决定资金周转节奏与止损纪律</td></tr>
-<tr><td>高开过滤版</td><td>同规则 + 买入日开盘涨幅&gt;1% 放弃信号（金色虚线叠加），及被规避的高开清单</td><td>对比追高代价；高开越多越容易次日被套</td></tr>
-<tr><td>空仓段</td><td>卖出后到下次买入前的区间，资金留作现金零收益</td><td>空仓多＝信号少，不必强行交易</td></tr>
-</tbody></table>
 <p><b>一句话用法</b>：有买入信号 → 下一交易日开盘按信号 ETF 调仓；无信号 → 继续持有并盯回撤6%/MA20；触发卖出 → 转现金等待新信号。</p>
 </div></details>
 <div class="panel" id="sec-strategy-live"><h2>买卖信号实时判定 <span style="font-size:11px;color:var(--muted);font-weight:400">仅预判 · T日收盘确认 / T+1开盘执行 · 盘中未收盘会变动</span></h2>
@@ -1143,31 +1140,31 @@ tr:hover td{background:#fafafa}
 • 另一卖出条件「跌破MA20」同样用<b>收盘价</b>判定：收盘价低于20日均线才卖，盘中跌破但收盘收回不算。</div>
 <div class="replay-tabs" id="replayTabs"></div><div class="range-tabs" id="rangeTabs"></div><div class="bench-sel" id="replayBench"></div><div id="replay"></div></div>
 </div>
-<div class="tabpane" id="pane-momentum"><div class="panel" id="sec-mom-live"><h2>⑩ 买卖信号实时判定 <span style="font-size:11px;color:var(--muted);font-weight:400">仅预判 · T日收盘确认 / T+1开盘执行 · 盘中未收盘会变动</span></h2>
+<div class="tabpane" id="pane-momentum"><div class="panel" id="sec-mom-live"><h2>买卖信号实时判定 <span style="font-size:11px;color:var(--muted);font-weight:400">仅预判 · T日收盘确认 / T+1开盘执行 · 盘中未收盘会变动</span></h2>
 <div id="momLive"></div></div>
 
-<div class="panel" id="sec-mom-perf"><h2>⑪ 回测绩效总览 <span style="font-size:11px;color:var(--muted);font-weight:400" id="momPerfMeta">第二阶段 · 固定参数基准</span></h2>
+<div class="panel" id="sec-mom-perf"><h2>回测绩效总览 <span style="font-size:11px;color:var(--muted);font-weight:400" id="momPerfMeta">第二阶段 · 固定参数基准</span></h2>
 <div id="momStatus"></div>
 <div id="momPerf"></div>
 <div class="note" id="momPerfNote"></div></div>
 
-<div class="panel" id="sec-mom-curves"><h2>⑫ 净值曲线 <span style="font-size:11px;color:var(--muted);font-weight:400" id="momCurveMeta">固定参数 · 2025-01 起</span></h2>
+<div class="panel" id="sec-mom-curves"><h2>净值曲线 <span style="font-size:11px;color:var(--muted);font-weight:400" id="momCurveMeta">固定参数 · 2025-01 起</span></h2>
 <div class="replay-tabs" id="momRangeTabs"></div>
 <div class="bench-sel" id="momBench"></div>
 <div id="momCurve"></div>
-<details class="safe-detail" style="margin-top:12px"><summary>回撤 / 持仓变化（原图）</summary><div id="momCurves"></div></details></div>
+</div>
 
-<div class="panel" id="sec-mom-trades"><h2>⑬ 交易明细 <span style="font-size:11px;color:var(--muted);font-weight:400">T日收盘信号 → T+1开盘成交 · 轮次卡片（同RPS轮动）</span></h2>
+<div class="panel" id="sec-mom-trades"><h2>交易明细 <span style="font-size:11px;color:var(--muted);font-weight:400">T日收盘信号 → T+1开盘成交 · 轮次卡片（同RPS轮动）</span></h2>
 <div class="tabs" id="momTradeTabs"></div>
 <div class="scroll" style="max-height:520px;overflow:auto"><div id="momTrades"></div></div>
 <div class="note" id="momTradesNote"></div></div>
 
-<div class="panel" id="sec-mom-ranking"><h2>⑭ 每日排名快照 <span style="font-size:11px;color:var(--muted);font-weight:400">各交易日 Top10 · 五指标评分</span></h2>
+<div class="panel" id="sec-mom-ranking"><h2>每日排名快照 <span style="font-size:11px;color:var(--muted);font-weight:400">各交易日 Top10 · 五指标评分</span></h2>
 <div class="tabs" id="momRankDates"></div>
 <div class="scroll" style="max-height:420px;overflow:auto"><table id="momRankTable"></table></div>
 <div class="note" id="momRankNote"></div></div>
 
-<div class="panel" id="sec-mom-disclosure"><h2>⑮ 数据口径与风险提示 <span style="font-size:11px;color:var(--muted);font-weight:400">回测可信度边界 · 必读</span></h2>
+<div class="panel" id="sec-mom-disclosure"><h2>数据口径与风险提示 <span style="font-size:11px;color:var(--muted);font-weight:400">回测可信度边界 · 必读</span></h2>
 <div class="note" style="line-height:1.9">
 <b>1. 幸存者偏差与数据截断</b>：当前池 138 只为存续 ETF，退市标的不可得；且起始日统一为 2024-01-16（数据源截断），"上市满120日"实为"数据满120日"。<b>不可宣称 2015 年以来长期表现</b>。<br>
 <b>2. 回测区间</b>：起点 2025-01-02，历史有限，结果不代表长期策略表现；<b>未做参数优化</b>，全部为 V1.1 冻结参数基准。<br>
@@ -1383,6 +1380,11 @@ const mlMembersHtml=DE.mainlines.map(t=>{
   const other=(t==='其他')?' <span class="fallback">[未命中任何主题关键词，归入此类]</span>':'';
   return `<div><b>${t}</b>：${detail}${other}</div>`;
 }).join('');
+const ST_MEM=DE.shortTermMembers||{};
+const stMembersHtml=DE.shortTermMainlines.map(t=>{
+  const ms=ST_MEM[t]||[];
+  return `<div><b>${t}</b>：${ms.map(x=>x.name).join('、')||'（池内无成分）'}</div>`;
+}).join('');
 const chgHtml=(DE.weeklyChanges||[]).map(x=>{
   const d=CHG_DIR[x.dir]||CHG_DIR.flat;
   return `<span class="chg-tag" title="对比上一交易日：${d.label}">${x.t}<b class="arw" style="color:${d.c}">${d.a}</b></span>`;
@@ -1391,7 +1393,8 @@ const prevLine=(DE.prevMainlines||[]).length?`对比 ${DE.prevMainlines.join('�
 document.getElementById('decision').innerHTML=`
 <div style="margin-bottom:10px"><b style="font-size:13px">中期主线</b> <div class="tags ml-tags" style="margin-top:6px">${DE.mainlines.map((t,i)=>`<span class="tag" title="成分见下方">${i+1}. ${t}</span>`).join('')}</div>
 <div class="ml-members">${mlMembersHtml}</div></div>
-<div style="margin-bottom:10px"><b style="font-size:13px">短线异动</b> <div class="tags" style="margin-top:6px">${DE.shortTermMainlines.map(t=>`<span class="tag b">${t}</span>`).join('')||'<span style="color:var(--muted);font-size:12px">暂无</span>'}</div></div>
+<div style="margin-bottom:10px"><b style="font-size:13px">短线异动</b> <div class="tags" style="margin-top:6px">${DE.shortTermMainlines.map(t=>`<span class="tag b">${t}</span>`).join('')||'<span style="color:var(--muted);font-size:12px">暂无</span>'}</div>
+<div class="ml-members">${stMembersHtml}</div></div>
 <div style="margin-bottom:10px"><b style="font-size:13px">主线变化</b> <span style="color:var(--muted);font-size:11px">${prevLine}</span> <div class="tags" style="margin-top:6px">${chgHtml||'<span style="color:var(--muted);font-size:12px">无变化</span>'}</div></div>
 <div class="note">${DE.mainlineRule}<br>${DE.mainlineChangeRule}<br>${DE.shortTermRule}</div>`;
 
@@ -1975,7 +1978,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
 (function(){
   const M=D.momentum;
   if(!M||!M.available){
-    ['momPerf','momCurves','momTrades','momRankTable','momCurve'].forEach(id=>{
+    ['momPerf','momTrades','momRankTable','momCurve'].forEach(id=>{
       const e=document.getElementById(id);if(e)e.innerHTML='<div class="note">回测结果尚未生成。双击「一键更新.bat」后会自动产出动量轮动回测报告。</div>';
     });
     return;
@@ -2023,7 +2026,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       statusHtml+=`<div class="bsig-top" style="margin-top:14px"><span class="bsig-badge">待买入</span>`+
         `<b style="font-size:17px">${first.name} <span class="code">${first.code}</span></b>`+
         `<span style="font-size:12px;color:var(--muted)">${lastDate} 收盘截面第一 · T+1 开盘执行</span></div>`+
-        `<div class="sig-note">触发条件：评分≥75 且 5 项绝对动量全部通过，按评分降序取首个合格标的；T日收盘出信号，T+1开盘成交（含佣金万2.5与0.05%滑点）。</div>`+
+        `<div class="sig-note">触发条件：评分≥75 且 5 项绝对动量全部通过，按评分降序取首个合格标的；T日收盘出信号，T+1开盘成交。</div>`+
         `<div class="bsig-grid">`+
           `<div class="bsig-kv"><div class="k">评分</div><div class="v up">${fmt(first.score)}</div></div>`+
           `<div class="bsig-kv"><div class="k">20日涨幅</div><div class="v ${cls(first.m1)}">${first.m1>0?'+':''}${fmt(first.m1)}%</div></div>`+
@@ -2044,7 +2047,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   const momStatus=document.getElementById('momStatus');if(momStatus)momStatus.innerHTML=statusHtml;
 
   // ---- 绩效指标卡已按用户要求全部移除，仅保留策略规则释义 ----
-  const perf=M.perf||[], contrib=M.contrib||[];
+  const perf=M.perf||[];
   if(perf.length){
     document.getElementById('momPerf').innerHTML=
       '<details style="margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:8px 12px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--blue)">📖 评分 · 绝对动量 · 平仓条件（点开看）</summary>'+
@@ -2054,9 +2057,6 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       '<b style="color:var(--ink)">平仓 7 条件</b>：趋势1 连续2日收盘&lt;MA20；趋势2 连续2日MA20&lt;MA60；趋势3 连续2日20日涨幅&lt;0；相对4 连续2日排名跌出前3；相对5 连续2日评分&lt;65；风控6 固定止损−8%（独立触发）；风控7 移动止盈(浮盈曾达5%且从最高收盘回撤4%)。<br>'+
       '<b style="color:var(--ink)">交易规则</b>：T日收盘出信号→T+1开盘成交；单ETF 100%仓，无合格标的则空仓持币；成交价含 0.05% 滑点，佣金万2.5（最低5元）。'+
       '</div></details>';
-  }
-  if(contrib.length){
-    document.getElementById('momPerfNote').innerHTML='<b>各 ETF 收益贡献（%）</b>：'+contrib.slice(0,12).map(x=>`${x[1]||x[0]} ${x[2]}`).join(' · ')+' ...';
   }
 
   // ---- 净值曲线（内联 SVG，仿RPS轮动） ----
@@ -2210,13 +2210,6 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   }
   buildBenchSelector('momBench',benchSel2,renderCurve);
   renderCurve();
-
-  // ---- 回撤 / 持仓变化（原图） ----
-  const charts=M.charts||{};
-  let ch='';
-  if(charts.drawdown)ch+=`<div style="margin-bottom:12px"><b style="font-size:12px">回撤曲线</b><br><img src="${charts.drawdown}" style="width:100%;max-width:900px;border:1px solid var(--line);border-radius:8px;margin-top:6px"></div>`;
-  if(charts.positions)ch+=`<div><b style="font-size:12px">持仓变化</b><br><img src="${charts.positions}" style="width:100%;max-width:900px;border:1px solid var(--line);border-radius:8px;margin-top:6px"></div>`;
-  document.getElementById('momCurves').innerHTML=ch||'<div class="note">图表尚未生成</div>';
 
   // ---- 交易明细：BUY/SELL 配对成轮次卡片（基准版 / 高开1%版切换，与 RPS 轮动明细同格式）----
   const pick=(s,k)=>{const m=(s||'').match(new RegExp(k+'=([^ ]+)'));return m?m[1]:'';};
