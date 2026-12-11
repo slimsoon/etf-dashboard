@@ -976,7 +976,7 @@ tr:hover td{background:#fafafa}
 .live-check .ck-val{color:var(--muted);font-variant-numeric:tabular-nums}
 /* 卖出7条 */
 .live-sell-list{display:flex;flex-direction:column;gap:8px}
-.live-sell{display:grid;grid-template-columns:64px 1fr 150px;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff}
+.live-sell{display:grid;grid-template-columns:64px 1fr 176px;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff}
 @media(max-width:760px){.live-sell{grid-template-columns:56px 1fr;}.live-sell .ls-meter{grid-column:1/-1}}
 .live-sell.touch{border-color:#fecaca;background:#fff5f5}
 .live-sell.off{opacity:.55}
@@ -992,7 +992,7 @@ tr:hover td{background:#fafafa}
 .ls-streak.s1{background:#fef9c3;color:#854d0e}
 .ls-streak.s2{background:#fee2e2;color:#b91c1c}
 .ls-meter{text-align:right}
-.ls-dist{font-size:12px;font-weight:800;color:#b45309;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ls-dist{font-size:12px;font-weight:800;color:#b45309;white-space:normal;line-height:1.45;word-break:break-all}
 .live-sell.touch .ls-dist{color:var(--red)}
 .live-sell.off .ls-dist{color:#a1a1aa}
 .ls-bar{height:5px;border-radius:999px;background:#f4f4f5;margin-top:5px;overflow:hidden}
@@ -1037,8 +1037,8 @@ tr:hover td{background:#fafafa}
 <div class="hero" id="sec-hero"><span class="eyebrow">ETF RELATIVE PRICE STRENGTH</span><h1>ETF RPS 趋势轮动看板</h1><span class="meta" id="meta"></span></div>
 <div class="rt-bar" id="rtBar">
 <button class="rt-btn" id="rtBtn" onclick="refreshLive()">⟳ 刷新实时行情</button>
-<span class="rt-status" id="rtStatus">点击后从行情源拉取全池现价与涨跌幅（仅供盘中参考）</span>
-<span class="rt-note">实时价不改变 RPS / 排名 / 信号，所有判定仍以收盘数据为准</span>
+<span class="rt-status" id="rtStatus">尚未刷新 · 上方「后台数据更新于」为 RPS/排名/信号的判定时间</span>
+<span class="rt-note">此处只刷新现价/涨跌，不改 RPS / 排名 / 信号；两个时间各自独立</span>
 </div>
 <div class="main-tabs" id="mainTabs"><button data-pane="daily" class="on">每日观察</button><button data-pane="strategy">RPS轮动</button><button data-pane="momentum">动量轮动</button></div>
 <div class="tabpane on" id="pane-daily">
@@ -1202,7 +1202,7 @@ async function refreshLive(){
     RT=next;
     RTTime=new Date().toLocaleString('zh-CN',{hour12:false});
     st.className='rt-status ok';
-    st.textContent=`✓ 已更新 ${Object.keys(RT).length} 只 · ${RTTime} · 现价/涨跌为盘中快照`;
+    st.textContent=`✓ 实时行情刷新于 ${RTTime} · ${Object.keys(RT).length} 只 · 仅叠加现价/涨跌，不改 RPS/排名/信号`;
     renderTable();
   }catch(e){
     st.className='rt-status err';
@@ -1281,7 +1281,7 @@ async function refreshLive(){
 (function(){
   const st=D.dataStamp||{};
   const meta=document.getElementById('meta');
-  const stamp=st.fetchedAt?` · 抓取于 ${st.fetchedAt}${st.isLive?' <b style="color:var(--gold)">盘中实时·未收盘</b>':''}`:'';
+  const stamp=st.fetchedAt?` · <span title="由后台定时/一键更新重算，会改变 RPS、排名与信号">后台数据更新于 ${st.fetchedAt}</span>${st.isLive?' <b style="color:var(--gold)">盘中实时·未收盘</b>':''}`:'';
   if(meta)meta.innerHTML=`交易日 ${D.today} · 候选池 ${D.poolSize} 只 · 8 周期 RPS${stamp}`;
   // 盘中动态数据: 顶部醒目警示条, 避免把未收盘的RPS当成定稿
   if(st.isLive){
@@ -1289,7 +1289,7 @@ async function refreshLive(){
     if(hero){
       const tip=document.createElement('div');
       tip.className='live-tip';
-      tip.innerHTML='<b>⚠ 盘中实时数据</b>：当前 RPS 基于 <b>'+st.fetchedAt+'</b> 抓取的未收盘动态K线，收盘前会随价格变化；本页回测/信号同步刷新。若要定稿数据，请在收盘后（15:00 之后）重新双击「一键更新.bat」。';
+      tip.innerHTML='<b>⚠ 盘中实时数据</b>：RPS/排名/信号基于 <b>'+st.fetchedAt+'</b> 的后台更新（未收盘动态K线，会随抓取时点重算）；下方「刷新实时行情」只叠加现价与涨跌，不改任何判定。两个时间分别标注于本条与刷新状态栏。';
       hero.appendChild(tip);
     }
   }
@@ -1495,7 +1495,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
         return `<div class="live-sell ${rowCls}"><span class="ls-id">${s.id}</span>`+
           `<div class="ls-main"><div class="ls-name">${s.name}<span class="ls-streak s0">即时判定</span></div>`+
           `<div class="ls-meta">${s.cur}<span class="sep">|</span>${s.thr}</div></div>`+
-          `<div class="ls-meter"><div class="ls-dist">${s.triggered?'已触发':(s.distText||'—')}</div>`+
+          `<div class="ls-meter"><div class="ls-dist" title="${s.distText||''}">${s.triggered?'已触发':(s.distText||'—')}</div>`+
           (s.distPct!=null?`<div class="ls-bar"><i style="width:${w.toFixed(0)}%"></i></div>`:'')+
           `</div></div>`;
       }).join('')+`</div>`;
@@ -1951,7 +1951,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
         return `<div class="live-sell ${rowCls}"><span class="ls-id">${s.id}</span>`+
           `<div class="ls-main"><div class="ls-name">${s.name}${streak}</div>`+
           `<div class="ls-meta">当前 ${s.cur}<span class="sep">|</span>阈值 ${s.thr}</div></div>`+
-          `<div class="ls-meter"><div class="ls-dist">${s.triggered?'已触发':(s.distText||'—')}</div>`+
+          `<div class="ls-meter"><div class="ls-dist" title="${s.distText||''}">${s.triggered?'已触发':(s.distText||'—')}</div>`+
           (s.distPct!=null?`<div class="ls-bar"><i style="width:${w.toFixed(0)}%"></i></div>`:'')+
           `</div></div>`;
       }).join('')+`</div>`;
