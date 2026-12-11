@@ -1,6 +1,6 @@
 {
  "date": "2026-12-11",
- "generatedAt": "2026-12-11 19:02:35",
+ "generatedAt": "2026-12-12 07:48:11",
  "holding": {
   "code": "515650",
   "name": "消费50ETF富国",
@@ -10,7 +10,7 @@
   "peak": 1.216,
   "retPct": 7.82,
   "ddPct": 0.25,
-  "ma20": 1.1666,
+  "ma20": 1.1667,
   "t0": false,
   "canSell": true
  },
@@ -89,7 +89,7 @@
    "triggered": false,
    "distPct": 3.82,
    "cur": "1.213",
-   "thr": "MA20=1.1666",
+   "thr": "MA20=1.1667",
    "distText": "还需跌 3.82% 破 MA20"
   }
  ],
