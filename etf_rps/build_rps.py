@@ -771,7 +771,12 @@ def load_momentum_results(names=None):
 # ---------------- HTML 渲染 ----------------
 def render_html(d):
     data_json = json.dumps(d, ensure_ascii=False).replace('</', '<\\/')
-    return HTML_TPL.replace('__DATA__', data_json)
+    html = HTML_TPL.replace('__DATA__', data_json)
+    # 免责声明里的池数量为动态值，避免换池后文案与实际池不符
+    ps = d.get('poolSize', 0)
+    html = html.replace('当前池 138 只为存续 ETF', f'当前池 {ps} 只为存续 ETF')
+    html = html.replace('全池138只', f'全池{ps}只')
+    return html
 
 HTML_TPL = r'''<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
