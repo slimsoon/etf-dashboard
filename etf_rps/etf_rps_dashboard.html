@@ -134,6 +134,9 @@ tr:hover td{background:#fafafa}
 .range-tabs{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 4px}
 .range-tabs button{padding:3px 9px;border:1px solid var(--line);border-radius:5px;background:#fff;cursor:pointer;font-size:11px;color:var(--muted)}
 .range-tabs button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.custom-range{display:none;align-items:center;gap:5px;margin-top:6px;font-size:11px;flex-wrap:wrap}
+.custom-range input[type=date]{border:1px solid var(--line);border-radius:5px;padding:3px 5px;font-size:11px;color:var(--ink);background:#fff}
+.range-tabs button.range-apply{background:var(--blue);color:#fff;border-color:var(--blue)}
 .trade-card{border:1px solid var(--line);border-left:3px solid var(--red);padding:10px 12px;margin-bottom:9px;background:#fff;border-radius:0 8px 8px 0;font-size:12px}
 .trade-card .hd{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .trade-card .hd b{font-size:13px}
@@ -376,9 +379,6 @@ tr:hover td{background:#fafafa}
 <div id="momPerf"></div>
 <div class="note" id="momPerfNote"></div></div>
 
-<div class="panel" id="sec-mom-gap"><h2>⑪-2 高开1%过滤对照 <span style="font-size:11px;color:var(--muted);font-weight:400">T+1开盘高开&gt;1% 放弃买入 · 规避追高</span></h2>
-<div id="momGap"></div></div>
-
 <div class="panel" id="sec-mom-curves"><h2>⑫ 净值曲线 <span style="font-size:11px;color:var(--muted);font-weight:400" id="momCurveMeta">固定参数 · 2025-01 起</span></h2>
 <div class="replay-tabs" id="momRangeTabs"></div>
 <div id="momCurve"></div>
@@ -489,7 +489,7 @@ async function refreshLive(){
   const GROUPS={
     daily:[['sec-hero','顶部总览'],['sec-decision','今日决策'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档']],
     strategy:[['sec-strategy-live','买卖信号实时判定'],['sec-buy','买入信号'],['sec-portfolio','持仓组合回测'],['sec-replay','RPS轮动回测'],['sec-signal','信号胜率统计']],
-    momentum:[['sec-mom-live','买卖信号实时判定'],['sec-mom-perf','回测绩效总览'],['sec-mom-gap','高开1%对照'],['sec-mom-curves','净值曲线'],['sec-mom-trades','交易明细'],['sec-mom-ranking','每日排名快照'],['sec-mom-disclosure','数据口径与风险提示']]
+    momentum:[['sec-mom-live','买卖信号实时判定'],['sec-mom-perf','回测绩效总览'],['sec-mom-curves','净值曲线'],['sec-mom-trades','交易明细'],['sec-mom-ranking','每日排名快照'],['sec-mom-disclosure','数据口径与风险提示']]
   };
   let cur='daily';
   const activePane=()=>document.getElementById('pane-'+cur);
@@ -862,7 +862,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   if(!R0||!R0.curve||!R0.curve.length){el.innerHTML='<div style="color:var(--muted);font-size:12px">回测数据未生成，请运行 python engine_v2.py</div>';return;}
   const _meta=document.getElementById('replayMeta');
   if(_meta){_meta.textContent=`趋势分选股 · 回撤6%/破MA20卖出 · ${R0.curve[0].date} 至 ${R0.curve[R0.curve.length-1].date} · ${D.poolSize} 只 ETF`;}
-  // 时间区间定义: 用交易日数, ytd=今年来
+  // 时间区间定义: 用交易日数, ytd=今年来, custom=自定义日期
   const RANGES=[
     {k:'1m',n:21,label:'近一个月'},
     {k:'1q',n:63,label:'一季度'},
@@ -870,8 +870,10 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     {k:'ytd',n:0,label:'今年来'},
     {k:'1y',n:244,label:'近一年'},
     {k:'all',n:0,label:'全部'},
+    {k:'custom',n:0,label:'自定义区间'},
   ];
   let mode='orig', range='all', showGap=false;
+  let customStart='', customEnd='';
   const modeR=()=>mode==='gap'&&RG&&RG.curve&&RG.curve.length?RG:R0;
   // 叠加对象: 勾选时画"当前版本的另一版"曲线(orig→高开版, gap→原版)
   const otherR=()=>mode==='orig'?RG:R0;
@@ -879,6 +881,10 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   function sliceCurve(curve,rk){
     if(!curve||!curve.length) return [];
     if(rk==='all') return curve;
+    if(rk==='custom'){
+      if(!customStart||!customEnd) return curve;
+      return curve.filter(p=>p.date>=customStart&&p.date<=customEnd);
+    }
     if(rk==='ytd'){
       const y=curve[curve.length-1].date.slice(0,4);
       const i=curve.findIndex(p=>p.date>=y+'-01-01');
@@ -1061,13 +1067,27 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const ovCb=document.getElementById('replayGapOverlay');
     if(ovCb)ovCb.onchange=()=>{showGap=ovCb.checked;render();};
   }else{tabsEl.style.display='none';}
-  rangeEl.innerHTML=RANGES.map(r=>`<button data-range="${r.k}" class="${r.k===range?'on':''}">${r.label}</button>`).join('');
-  rangeEl.querySelectorAll('button').forEach(b=>{
+  const cFirst=R0.curve[0].date, cLast=R0.curve[R0.curve.length-1].date;
+  rangeEl.innerHTML=RANGES.map(r=>`<button data-range="${r.k}" class="${r.k===range?'on':''}">${r.label}</button>`).join('')+
+    `<span class="custom-range" id="replayCustom"><input type="date" id="replayCS" value="${cFirst}" min="${cFirst}" max="${cLast}"><span style="color:var(--muted)">至</span><input type="date" id="replayCE" value="${cLast}" min="${cFirst}" max="${cLast}"><button class="range-apply" id="replayApply">应用</button><span id="replayCustomMsg" style="color:var(--muted)"></span></span>`;
+  rangeEl.querySelectorAll('button[data-range]').forEach(b=>{
     b.onclick=()=>{
-      rangeEl.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
-      range=b.dataset.range;render();
+      rangeEl.querySelectorAll('button[data-range]').forEach(x=>x.classList.toggle('on',x===b));
+      range=b.dataset.range;
+      const box=document.getElementById('replayCustom');
+      if(box)box.style.display=(range==='custom')?'flex':'none';
+      render();
     };
   });
+  const rApply=document.getElementById('replayApply');
+  if(rApply)rApply.onclick=()=>{
+    const s=document.getElementById('replayCS').value, e=document.getElementById('replayCE').value;
+    if(!s||!e){document.getElementById('replayCustomMsg').textContent='请选择起止日期';return;}
+    if(s>e){document.getElementById('replayCustomMsg').textContent='起始不能晚于结束';return;}
+    customStart=s;customEnd=e;
+    document.getElementById('replayCustomMsg').textContent=`区间 ${s} ~ ${e}`;
+    render();
+  };
   render();
 })();
 
@@ -1327,62 +1347,49 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     document.getElementById('momPerfNote').innerHTML='<b>各 ETF 收益贡献（%）</b>：'+contrib.slice(0,12).map(x=>`${x[1]||x[0]} ${x[2]}`).join(' · ')+' ...';
   }
 
-  // ---- 高开1%过滤版对照 ----
-  (function(){
-    const el=document.getElementById('momGap');
-    const G=M.gap1;
-    if(!el)return;
-    if(!G||!G.available){el.innerHTML='<div class="note">高开1%过滤版结果尚未生成。双击「一键更新.bat」后会自动产出。</div>';return;}
-    const pmap=(arr)=>{const o={};(arr||[]).forEach(([k,v])=>o[k]=v);return o;};
-    const base=pmap(perf), gap=pmap(G.perf);
-    const keys=['累计收益率','年化收益率','最大回撤','夏普比率','卡玛比率','胜率','盈亏比','交易次数'];
-    const betterHigh=['累计收益率','年化收益率','夏普比率','卡玛比率','胜率','盈亏比'];
-    const rows=keys.map(k=>{
-      const a=base[k],b=gap[k];
-      if(a==null||b==null)return '';
-      const d=b-a;
-      let dv='',dc='';
-      if(Math.abs(d)>1e-9){
-        const good=betterHigh.includes(k)?(d>0):(d<0); // 回撤/交易次数越低越好
-        dv=(d>0?'+':'')+(Math.abs(d)>=100?Math.round(d):Number(d.toFixed(2)));
-        dc=good?'up':'down';
-      }else{dv='—';}
-      return `<tr><td title="${DEF[k]||''}" style="cursor:help">${k} <span style="opacity:.5">ⓘ</span></td><td>${a}</td><td><b>${b}</b></td><td class="${dc}">${dv}</td></tr>`;
-    }).join('');
-    const bN=base['交易次数']||0,gN=gap['交易次数']||0;
-    const skipHtml=G.skipped?`<div class="note" style="margin-top:10px">该版在 T+1 开盘高开&gt;1% 时<b>放弃买入信号</b>，继续持币观望 —— 全区间共规避 <b class="up">${G.skipped}</b> 次追高信号，实际买入股票 ETF <b>${gN}</b> 笔（基准 ${bN} 笔）。判定用原始开盘价÷前日收盘价−1，与RPS轮动 replay 的 gapLimit 口径一致。</div>`:'<div class="note" style="margin-top:10px">高开版规避 0 次，与基准一致。</div>';
-    const sd=(G.skipped_detail||[]).slice(-6).reverse();
-    const sdHtml=sd.length?`<details style="margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:8px 12px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--blue)">最近 ${sd.length} 次被规避的高开信号</summary><div style="font-size:11px;line-height:1.9;color:var(--muted);margin-top:6px">${sd.map(x=>`${x.exec_date} ${x.code} 高开 <b class="up">+${x.gap}%</b>`).join('<br>')}</div></details>`:'';
-    el.innerHTML=`<div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px">
-      <thead><tr style="border-bottom:1px solid var(--line)"><th style="text-align:left;padding:6px 8px">指标</th><th style="text-align:right;padding:6px 8px">基准版</th><th style="text-align:right;padding:6px 8px;color:var(--red)">高开1%过滤版</th><th style="text-align:right;padding:6px 8px">变化</th></tr></thead>
-      <tbody>${rows}</tbody></table></div>${skipHtml}${sdHtml}
-      <div class="note" style="margin-top:8px">两版均为 V1.1 冻结参数、同一历史区间，<b>唯一差异</b>是过滤版多一条「高开&gt;1% 不买」。全区间数据：基准 ${perf.find(x=>x[0]==='累计收益率')?.[1]}% / 回撤 ${perf.find(x=>x[0]==='最大回撤')?.[1]}%，过滤版 ${gap['累计收益率']}% / 回撤 ${gap['最大回撤']}%。样本有限，结论仅作方向参考。</div>`;
-  })();
-
   // ---- 净值曲线（内联 SVG，仿RPS轮动） ----
   const RANGES=[
     {k:'1m',n:21,label:'近一个月'},{k:'1q',n:63,label:'一季度'},
     {k:'6m',n:126,label:'半年'},{k:'ytd',n:0,label:'今年来'},
     {k:'1y',n:244,label:'近一年'},{k:'all',n:0,label:'全部'},
+    {k:'custom',n:0,label:'自定义区间'},
   ];
   let range='all', showGap=false;
+  let customStart='', customEnd='';
   if(curve.length){
     const tabsEl=document.getElementById('momRangeTabs');
     const hasGap=M.gap1&&M.gap1.available&&Object.keys(M.gap1.curve||{}).length>0;
+    const cFirst=curve[0].d, cLast=curve[curve.length-1].d;
     tabsEl.innerHTML=RANGES.map(r=>`<button data-r="${r.k}" class="${r.k==='all'?'on':''}">${r.label}</button>`).join('')+
-      (hasGap?`<label style="margin-left:12px;font-size:12px;cursor:pointer;color:var(--muted)"><input type="checkbox" id="momGapToggle" style="vertical-align:middle"> 叠加高开1%版</label>`:'');
+      (hasGap?`<label style="margin-left:12px;font-size:12px;cursor:pointer;color:var(--muted)"><input type="checkbox" id="momGapToggle" style="vertical-align:middle"> 叠加高开1%版</label>`:'')+
+      `<span class="custom-range" id="momCustom"><input type="date" id="momCS" value="${cFirst}" min="${cFirst}" max="${cLast}"><span style="color:var(--muted)">至</span><input type="date" id="momCE" value="${cLast}" min="${cFirst}" max="${cLast}"><button class="range-apply" id="momApply">应用</button><span id="momCustomMsg" style="color:var(--muted)"></span></span>`;
     const gt=document.getElementById('momGapToggle');
     if(gt)gt.onchange=()=>{showGap=gt.checked;renderCurve();};
-    tabsEl.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    tabsEl.querySelectorAll('button[data-r]').forEach(b=>b.onclick=()=>{
       range=b.dataset.r;
-      tabsEl.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+      tabsEl.querySelectorAll('button[data-r]').forEach(x=>x.classList.toggle('on',x===b));
+      const box=document.getElementById('momCustom');
+      if(box)box.style.display=(range==='custom')?'flex':'none';
       renderCurve();
     });
+    const mApply=document.getElementById('momApply');
+    if(mApply)mApply.onclick=()=>{
+      const s=document.getElementById('momCS').value, e=document.getElementById('momCE').value;
+      if(!s||!e){document.getElementById('momCustomMsg').textContent='请选择起止日期';return;}
+      if(s>e){document.getElementById('momCustomMsg').textContent='起始不能晚于结束';return;}
+      customStart=s;customEnd=e;
+      document.getElementById('momCustomMsg').textContent=`区间 ${s} ~ ${e}`;
+      renderCurve();
+    };
     const _m=document.getElementById('momCurveMeta');
     if(_m)_m.textContent=`固定参数 · ${curve[0].d} 至 ${curve[curve.length-1].d} · ${curve.length} 个交易日`;
   }
   function sliceCurve(c,rk){
     if(rk==='all')return c;
+    if(rk==='custom'){
+      if(!customStart||!customEnd)return c;
+      return c.filter(p=>p.d>=customStart&&p.d<=customEnd);
+    }
     if(rk==='ytd'){const y=c[c.length-1].d.slice(0,4);const i=c.findIndex(p=>p.d>=y+'-01-01');return c.slice(i<0?0:i);}
     const r=RANGES.find(x=>x.k===rk);return c.slice(Math.max(0,c.length-(r?r.n:c.length)));
   }
