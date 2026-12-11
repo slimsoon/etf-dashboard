@@ -6,7 +6,7 @@ name: ETF看板每日自动更新
 # 2) 手动：Actions 页面点 Run workflow，用于首次验证或补跑
 on:
   schedule:
-    - cron: '40 8 * * 1-5'
+    - cron: '40 8 * * MON-FRI'
   workflow_dispatch:
 
 # 允许把更新后的数据缓存提交回仓库（增量更新的关键）
