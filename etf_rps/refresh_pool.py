@@ -12,7 +12,7 @@
   python refresh_pool.py --apply --online      # 再同步到 gh_upload
 
 规则（用户 2026-12-11 拍板口径，唯一参数源 = RULES）：
-  R1 流动性：近20日平均成交额 >= 1亿
+  R1 流动性：近20日平均成交额 >= 5000万
   R2 资产类别：剔除货币 ETF（含 511880，用户明确去掉，不再现金替代）+ 债券 ETF
   R3 上市时长 >= 60 交易日（保证 RPS20/60 可算）
   R4 同指数去重：跟踪指数字符串完全相同，每组留成交额最大
@@ -32,7 +32,8 @@ sys.path.insert(0, BASE)
 
 # ==================== 规则配置（唯一参数源） ====================
 RULES = {
-    'liquidity_min_amount': 1e8,
+    # 2026-12-11 用户拍板: 1亿 -> 5000万, 扩大池多样化(106 -> 113只); 其余规则不变
+    'liquidity_min_amount': 5e7,
     'listing_min_bars': 60,
     'exclude_money': True,
     'exclude_bond': True,
@@ -100,8 +101,8 @@ def rebuild():
 
     # R1 流动性（真实20日均额）
     s1 = [c for c in all_c if amt20_map.get(c, 0) >= RULES['liquidity_min_amount']]
-    print(f'1 近20日均额>=1亿: {len(s1)}')
-    funnel.append({'step': '1 流动性>=1亿(20日均额)', 'n': len(s1)})
+    print(f'1 近20日均额>=5000万: {len(s1)}')
+    funnel.append({'step': '1 流动性>=5000万(20日均额)', 'n': len(s1)})
 
     # R2 资产类别
     def bad_asset(c):

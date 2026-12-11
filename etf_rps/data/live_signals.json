@@ -1,6 +1,6 @@
 {
  "date": "2026-12-11",
- "generatedAt": "2026-12-11 16:34:30",
+ "generatedAt": "2026-12-11 19:02:35",
  "holding": {
   "code": "CASH",
   "date": "2026-12-11",
@@ -12,7 +12,7 @@
  "buy": {
   "code": "512690",
   "name": "酒ETF鹏华",
-  "score": 98.43,
+  "score": 98.53,
   "rank": 1,
   "m1": 9.55,
   "sameAsHold": false,
@@ -21,7 +21,7 @@
    {
     "k": "评分≥75",
     "pass": true,
-    "cur": "98.4",
+    "cur": "98.5",
     "thr": "75"
    },
    {
