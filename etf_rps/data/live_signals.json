@@ -1,6 +1,6 @@
 {
  "date": "2026-12-11",
- "generatedAt": "2026-12-12 09:54:19",
+ "generatedAt": "2026-12-12 11:03:20",
  "holding": {
   "code": "CASH",
   "date": "2026-12-11",
@@ -16,6 +16,8 @@
   "rank": 1,
   "m1": 9.55,
   "sameAsHold": false,
+  "leadDays": 3,
+  "runup20": 9.55,
   "allPass": true,
   "checks": [
    {

@@ -89,6 +89,30 @@ def _dist_pct(cur, thr, higher_is_trigger):
         return max(0.0, (thr - cur) / cur * 100)
 
 
+def _lead_days_and_runup(rk, dates, target):
+    """给截面第一补两个追高观察指标（只读，不改判定）：
+    leadDays = 连续多少个交易日它是「评分第一」（按 daily_ranking 的 rank==1，
+               与动量切换选股同口径）；
+    runup20  = 入场前涨幅 = 末日收盘/20交易日前收盘−1（固定20日窗口）。
+    两者独立：连榜看强势持续多久，runup 看价格已兑现多少。
+    """
+    lead = 0
+    for d in reversed(dates):
+        day = rk.get(d, {})
+        top = min(day.items(), key=lambda kv: kv[1]['rank']) if day else None
+        if top and top[0] == target and top[1]['rank'] == 1:
+            lead += 1
+        else:
+            break
+    runup = None
+    for d in reversed(dates):
+        v = rk.get(d, {}).get(target)
+        if v is not None:
+            runup = round(v['m1'] * 100, 2)  # m1=20日涨幅(小数)
+            break
+    return lead, runup
+
+
 def main():
     cfg = load_config()
     dm = DataManager(cfg)
@@ -151,9 +175,11 @@ def main():
             verdict = '待买入 · 截面第一满足全部入场条件（T+1开盘执行）'
         else:
             verdict = '不买入 · 截面第一未过全部入场条件，继续持币'
+        lead_days, runup20 = _lead_days_and_runup(rk, dates, top_code)
         result['buy'] = {'code': top_code, 'name': names.get(top_code, top_code),
                          'score': round(top['score'], 2), 'rank': top['rank'],
                          'm1': round(top['m1'] * 100, 2), 'sameAsHold': same,
+                         'leadDays': lead_days, 'runup20': runup20,
                          'allPass': all_pass, 'checks': checks, 'verdict': verdict}
 
     # ===== 卖出信号：持仓7条逐条判定 =====

@@ -1187,6 +1187,19 @@ let curPeriod=3;
 const fmt=(v)=>Number(v||0).toFixed(1);
 const fmt2=(v)=>Number(v||0).toFixed(2);  // 收益率专用：保留2位小数（与行情软件对齐）
 const cls=(v)=>v>0?'up':(v<0?'down':'');
+// 追高观察标记：连榜天数 + 入场前涨幅（两策略实时判定面板共用，纯提示不改判定口径）
+function leadMark(B){
+  if(!B||!B.code)return '';
+  const ld=(B.leadDays==null?0:B.leadDays), ru=B.runup20;
+  const ldTitle='连榜天数：该 ETF 连续多少个交易日稳居「合格候选里排名第一」（RPS轮动=趋势分第一／动量轮动=评分第一）。数值越大说明强势越持久；仅作人工观察提示，不触发任何交易。';
+  const ruTitle='入场前涨幅(20日)：信号日收盘 ÷ 20 个交易日前收盘 − 1，固定 20 日窗口、与连榜天数无关。反映切换前价格已兑现多少；涨幅越高越需警惕追高。';
+  let ldColor=ld>=10?'var(--red)':(ld>=8?'#d97706':'var(--muted-foreground)');
+  let ruColor=(ru!=null&&ru>=25)?'var(--red)':((ru!=null&&ru>=18)?'#d97706':'var(--muted-foreground)');
+  return `<span style="display:inline-flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:11px">`+
+    `<span title="${ldTitle}" style="cursor:help;border:1px solid var(--border);border-radius:999px;padding:3px 9px">连榜 <b style="color:${ldColor}">${ld}</b> 天 <span style="opacity:.6">ⓘ</span></span>`+
+    `<span title="${ruTitle}" style="cursor:help;border:1px solid var(--border);border-radius:999px;padding:3px 9px">入场前涨幅(20日) <b style="color:${ruColor}">${ru==null?'—':(ru>0?'+':'')+fmt2(ru)+'%'}</b> <span style="opacity:.6">ⓘ</span></span>`+
+    `</span>`;
+}
 // ===== 通用指数对比组件（RPS轮动/动量轮动两条曲线共用） =====
 const INDEX_COLORS={'沪深300':'#7c3aed','上证50':'#0891b2','创业板指':'#db2777','中证500':'#ea580c','科创50':'#059669'};
 const INDEX_NAMES=Object.keys(INDEX_COLORS).filter(k=>D.indexCurves&&D.indexCurves[k]);
@@ -1539,7 +1552,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   // 买入判定
   html+=`<div class="live-sec-title"><span class="live-dot"></span>买入条件实时判定 <span class="live-sub">${B.code?((B.name||'')+' '+B.code+' · RPS20 '+fmt(B.r20)+' / RPS60 '+fmt(B.r60)+' · 连续前5 '+(B.streak5||0)+'天 · 趋势分 '+fmt(B.score)):'无截面数据'}</span></div>`+
     `<div class="live-buy-head"><span class="live-verdict ${vc}">${B.verdict||'—'}</span>`+
-    `<span style="font-size:12px;color:var(--muted)">${B.isHolding?'当前持仓，先等卖出信号':'截面筛选 · 溢价>5%剔除后顺延'}</span></div>`;
+    `<span style="font-size:12px;color:var(--muted)">${B.isHolding?'当前持仓，先等卖出信号':'截面筛选 · 溢价>5%剔除后顺延'}</span></div>`+leadMark(B);
   if(B.code){
     html+=`<div class="live-checks">`+
       (B.checks||[]).map(c=>`<div class="live-check ${c.pass?'pass':'fail'}"><span class="ck-ico">${c.pass?'✓':'×'}</span><span class="ck-name">${c.k}</span><span class="ck-val">${c.cur} / ${c.thr}</span></div>`).join('')+
@@ -1931,7 +1944,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   if(B.code){
     html+=`<div class="live-sec-title"><span class="live-dot"></span>买入条件实时判定 <span class="live-sub">末日截面第一 · ${B.name||''} ${B.code||''} · 评分 ${fmt(B.score)} · 20日 ${B.m1>0?'+':''}${fmt(B.m1)}%</span></div>`+
       `<div class="live-buy-head"><span class="live-verdict ${vc}">${B.verdict||'—'}</span>`+
-      `<span style="font-size:12px;color:var(--muted)">截面第 ${B.rank||'-'} 名 · ${B.allPass?'7 项全过':'存在未过条件'}</span></div>`+
+      `<span style="font-size:12px;color:var(--muted)">截面第 ${B.rank||'-'} 名 · ${B.allPass?'7 项全过':'存在未过条件'}</span></div>`+leadMark(B)+
       `<div class="live-checks">`+
         (B.checks||[]).map(c=>`<div class="live-check ${c.pass?'pass':'fail'}"><span class="ck-ico">${c.pass?'✓':'×'}</span><span class="ck-name">${c.k}</span><span class="ck-val">${c.cur} / ${c.thr}</span></div>`).join('')+
       `</div>`;

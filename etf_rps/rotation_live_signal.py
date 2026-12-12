@@ -42,6 +42,43 @@ def _pct(v):
     return '净值缺失' if v is None else '%+.2f%%' % v
 
 
+def _lead_days_and_runup(snaps, codes, top5, trend, target):
+    """给截面第一补两个追高观察指标（只读，不改判定）：
+    leadDays = 连续多少个交易日它是「合格候选里趋势分第一」（与切换选股同口径：
+               RPS20>95、RPS60>80、连续3日进前5、溢价>5%剔除后顺延）；
+    runup20  = 入场前涨幅 = 末日收盘 / 20个交易日前收盘 − 1（固定20日窗口，与连榜天数无关）；
+    两者独立：连榜看强势持续多久，runup 看价格已兑现多少。
+    """
+    lead = 0
+    for i in range(len(snaps) - 1, -1, -1):
+        snap = snaps[i]
+        q = []
+        for c in codes:
+            rv = snap['rps'].get(c, {})
+            if rv.get('20', 0) > 95 and rv.get('60', 0) > 80:
+                s5 = 0
+                for j in range(i, -1, -1):
+                    if c in top5[j]: s5 += 1
+                    else: break
+                if s5 >= 3:
+                    pp = EV.nav_premium(c, snap['date'], snap['px'].get(c))
+                    if pp is not None and pp > EV.PREMIUM_THRESHOLD:
+                        continue
+                    q.append((c, trend[i].get(c, 0)))
+        q.sort(key=lambda x: (-x[1], x[0]))
+        if q and q[0][0] == target:
+            lead += 1
+        else:
+            break
+    runup = None
+    if len(snaps) >= 21:
+        p1 = snaps[-1]['px'].get(target)
+        p0 = snaps[-21]['px'].get(target)
+        if p0 and p1 and p0 > 0:
+            runup = round((p1 / p0 - 1) * 100, 2)
+    return lead, runup
+
+
 def main():
     snaps = EV.load_snapshots()
     rp_path = EV.REPLAY_CACHE
@@ -172,6 +209,9 @@ def main():
         is_pending = False
         verdict = '无合格买入候选'
 
+    # 追高观察指标：对当前锁定的买入标的统一计算（pending / 截面第一 两分支一致）
+    lead_days, runup20 = (_lead_days_and_runup(snaps, codes, top5, trend, bcode)
+                          if bcode else (0, None))
     rank = 1 if bcode else None
     checks = []
     if bcode:
@@ -192,6 +232,7 @@ def main():
         'code': bcode, 'name': bname, 'rank': rank,
         'r20': round(r20, 1), 'r60': round(r60, 1), 'streak5': st5,
         'score': round(score, 1), 'premium': round(pp, 2) if pp is not None else None,
+        'leadDays': lead_days, 'runup20': runup20,
         'allPass': all(c['pass'] for c in checks) if checks else False,
         'isPending': is_pending, 'isHolding': bool(holding_code and holding_code != 'CASH'),
         'verdict': verdict, 'checks': checks,
