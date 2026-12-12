@@ -96,8 +96,12 @@ exit:
 # ---------- 交易执行 ----------
 execution:
   signal_time: "T_close"
-  execute_time: "T+1_open"
-  use_next_day_close: false      # 禁止用T+1收盘成交
+  # 2026-12-12 用户拍板: 卖出改为「触发当日收盘价」成交(与RPS轮动现役节奏一致)。
+  # 买入仍为 T+1 开盘价; 两版(基准/高开1%)均按此口径重算。set sell_execute_price 为 "T+1_open" 可回退旧口径。
+  buy_execute_price: "T+1_open"  # 买入: T+1开盘价(未改动)
+  sell_execute_price: "T_close"  # 卖出: 触发当日收盘价
+  execute_time: "T+1_open"       # 兼容旧字段(买入口径)
+  use_next_day_close: false      # 禁止用T+1收盘成交(卖出用触发当日T收盘, 非T+1)
   commission_rate: 0.00025       # 万2.5
   commission_min: 5.0            # 最低5元
   stamp_tax: 0.0                 # ETF免印花税

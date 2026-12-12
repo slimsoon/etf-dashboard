@@ -112,33 +112,40 @@ class BacktestEngine:
 
     def _execute(self, action, sig_date, exec_date, rank):
         pos, ex = self.pos, self.exec
-        def log(a, c, r, extra=''):
-            self.trades.append({'signal_date': sig_date, 'exec_date': exec_date,
+        def log(a, c, r, extra='', exec_date_override=None):
+            self.trades.append({'signal_date': sig_date,
+                                'exec_date': exec_date_override if exec_date_override is not None else exec_date,
                                 'action': a, 'code': c, 'result': r, 'detail': extra})
 
         if action['type'] == 'SELL_STOCK':
             code = action['code']
             sh = pos.shares
-            r = ex.sell(self.dm, code, exec_date, sh)
+            # 2026-12-12 拍板: 卖出改为「触发当日(sig_date)收盘价」成交(与RPS轮动一致)。
+            # 买入仍 T+1 开盘价; 冷却期锚点仍用 exec_date(nextdate), 与隔离试算口径一致。
+            sell_at_close = self.cfg['execution'].get('sell_execute_price', 'T+1_open') == 'T_close'
+            sell_date = sig_date if sell_at_close else exec_date
+            r = ex.sell(self.dm, code, sell_date, sh, at_close=sell_at_close)
             if not r['success']:
-                pos.log_failure(exec_date, 'SELL_STOCK', code, r['reason'])
-                log('SELL_STOCK', code, 'FAILED', r['reason'])
+                pos.log_failure(sell_date, 'SELL_STOCK', code, r['reason'])
+                log('SELL_STOCK', code, 'FAILED', r['reason'], exec_date_override=sell_date)
                 return
             pos.cash += r['proceeds']
-            pos.mark_cooldown(code, exec_date, self.dm.calendar)
+            pos.mark_cooldown(code, exec_date, self.dm.calendar)  # 冷却锚点不变=T+1
             # 补充日志字段（不影响回测逻辑）：触发原因、持有交易日、收益率
             cal = self.dm.calendar
-            hold_days = (cal.index(exec_date) - cal.index(pos.buy_date)
+            hold_days = (cal.index(sell_date) - cal.index(pos.buy_date)
                          if pos.buy_date in cal else 0)
             ret_pct = (r['price'] / pos.buy_price - 1) * 100 if pos.buy_price else 0.0
             why = '；'.join(action.get('reasons') or []) or '未标注'
+            px_tag = 'close' if sell_at_close else 'open'
             log('SELL_STOCK', code, 'OK',
-                f"px={r['price']:.4f} shares={sh:.1f} fee={r['fee']:.2f} "
-                f"why={why} hold={hold_days}d ret={ret_pct:+.2f}%")
+                f"px={r['price']:.4f} pxby={px_tag} shares={sh:.1f} fee={r['fee']:.2f} "
+                f"why={why} hold={hold_days}d ret={ret_pct:+.2f}%",
+                exec_date_override=sell_date)
             pos.to_cash()
             # 卖出后留现金，等待下一交易日重新筛选（用户实盘自行停泊）
             log('HOLD_CASH', 'CASH', 'OK',
-                f"卖出{code}后空仓持币 cash={pos.cash:.2f}")
+                f"卖出{code}后空仓持币 cash={pos.cash:.2f}", exec_date_override=sell_date)
 
         elif action['type'] == 'BUY_STOCK':
             code = action['code']

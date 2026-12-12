@@ -1,10 +1,10 @@
 {
  "date": "2026-12-11",
- "generatedAt": "2026-12-12 11:03:20",
+ "generatedAt": "2026-12-12 13:39:09",
  "holding": {
   "code": "CASH",
   "date": "2026-12-11",
-  "equity": 3098837.94,
+  "equity": 5054770.73,
   "buyPx": null,
   "buyDate": null,
   "state": "CASH"

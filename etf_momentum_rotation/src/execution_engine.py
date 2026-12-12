@@ -59,12 +59,19 @@ class ExecutionEngine:
         return {'success': True, 'shares': shares, 'price': px,
                 'gross': gross, 'fee': fee, 'cash_left': max(0.0, cash - gross - fee)}
 
-    def sell(self, dm, code, date, shares):
-        """全额卖出。返回 dict(success, proceeds, fee, reason)。"""
+    def sell(self, dm, code, date, shares, at_close=False):
+        """全额卖出。返回 dict(success, proceeds, fee, reason)。
+        at_close=True: 用 date 当日收盘价成交(2026-12-12拍板的收盘卖口径, 与RPS轮动一致)。
+        默认 False 仍用开盘价, 保持旧行为可回退。"""
         ok, why = self._can_trade(dm, code, date)
         if not ok:
             return {'success': False, 'reason': why}
-        raw = dm.open_price(code, date)
+        if at_close:
+            raw = (dm.bar(code, date) or {}).get('c')
+            if not isinstance(raw, (int, float)) or raw <= 0:
+                return {'success': False, 'reason': '收盘价缺失或非正'}
+        else:
+            raw = dm.open_price(code, date)
         px = raw * (1 - self.slip)  # 卖出滑点：卖便宜
         gross = shares * px
         fee = max(gross * self.comm_rate, self.comm_min)
