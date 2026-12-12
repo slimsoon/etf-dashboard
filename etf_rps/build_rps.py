@@ -1140,7 +1140,7 @@ tr:hover td{background:#fafafa}
 • 另一卖出条件「跌破MA20」同样用<b>收盘价</b>判定：收盘价低于20日均线才卖，盘中跌破但收盘收回不算。</div>
 <div class="replay-tabs" id="replayTabs"></div><div class="range-tabs" id="rangeTabs"></div><div class="bench-sel" id="replayBench"></div><div id="replay"></div></div>
 </div>
-<div class="tabpane" id="pane-momentum"><div class="panel" id="sec-mom-live"><h2>买卖信号实时判定 <span style="font-size:11px;color:var(--muted);font-weight:400">仅预判 · T日收盘确认 / T+1开盘执行 · 盘中未收盘会变动</span></h2>
+<div class="tabpane" id="pane-momentum"><div class="panel" id="sec-mom-live"><h2>买卖信号实时判定 <span style="font-size:11px;color:var(--muted);font-weight:400">仅预判 · 买入T日收盘确认/T+1开盘成交 · 卖出触发当日收盘成交 · 盘中未收盘会变动</span></h2>
 <div id="momLive"></div></div>
 
 <div class="panel" id="sec-mom-perf"><h2>回测绩效总览 <span style="font-size:11px;color:var(--muted);font-weight:400" id="momPerfMeta">第二阶段 · 固定参数基准</span></h2>
@@ -1154,7 +1154,7 @@ tr:hover td{background:#fafafa}
 <div id="momCurve"></div>
 </div>
 
-<div class="panel" id="sec-mom-trades"><h2>交易明细 <span style="font-size:11px;color:var(--muted);font-weight:400">T日收盘信号 → T+1开盘成交 · 轮次卡片（同RPS轮动）</span></h2>
+<div class="panel" id="sec-mom-trades"><h2>交易明细 <span style="font-size:11px;color:var(--muted);font-weight:400">买入T日收盘信号→T+1开盘成交 / 卖出触发当日收盘成交 · 轮次卡片（同RPS轮动）</span></h2>
 <div class="tabs" id="momTradeTabs"></div>
 <div class="scroll" style="max-height:520px;overflow:auto"><div id="momTrades"></div></div>
 <div class="note" id="momTradesNote"></div></div>
@@ -1170,7 +1170,7 @@ tr:hover td{background:#fafafa}
 <b>2. 回测区间</b>：起点 2025-01-02，历史有限，结果不代表长期策略表现；<b>未做参数优化</b>，全部为 V1.1 冻结参数基准。<br>
 <b>3. 成交额缺口</b>：K线无成交额字段，3000 万流动性门槛用 <b>v×close</b> 估算；截面 amt20 属未来数据，未用于历史回测。<br>
 <b>4. 复权口径</b>：采用 long 源<b>自研 fix_split</b>（对单日涨跌&gt;20% 跳变归一化），非标准前复权；分红除息类小跳变未处理，可能影响长期动量。<br>
-<b>5. 执行假设</b>：T 日收盘出信号、T+1 开盘成交，含佣金万2.5（最低5元）与滑点 0.05%；成交失败保留原持仓并记录，下一交易日继续处理。<br>
+<b>5. 执行假设</b>：<b>买入</b>＝T 日收盘出信号、T+1 开盘价成交；<b>卖出</b>＝平仓条件触发当日收盘价成交（2026-12-12 拍板改为与 RPS 轮动一致，原为 T+1 开盘卖）；含佣金万2.5（最低5元）与滑点 0.05%；成交失败保留原持仓并记录，下一交易日继续处理。<br>
 <b>6. 高溢价过滤口径</b>：单位净值取东方财富历史净值（2024-12 起全池138只），溢价率＝T日收盘价/T日单位净值−1，&gt;5% 剔除并顺延下一名；T日净值近似盘中IOPV（实盘以交易软件实时溢价率为准），净值缺失不过滤。回测剔除记录见绩效报告的「高溢价剔除记录」。
 </div></div>
 </div>
@@ -1944,7 +1944,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   else if(B.allPass)vc='ok';
 
   let html=`<div class="live-wrap">`+
-    `<div class="live-banner"><b>⚠ 辅助预判</b>：数据截至 <b>${L.date||'-'}</b>（生成 ${L.generatedAt||'-'}）。盘中/尾盘数值会随价格变化，<b>一切以收盘确认为准</b>；本面板不触发交易、不改回测与执行口径。<span class="lv-date">T日收盘确认 · T+1开盘执行</span></div>`;
+    `<div class="live-banner"><b>⚠ 辅助预判</b>：数据截至 <b>${L.date||'-'}</b>（生成 ${L.generatedAt||'-'}）。盘中/尾盘数值会随价格变化，<b>一切以收盘确认为准</b>；本面板不触发交易、不改回测与执行口径。<span class="lv-date">买入T日确认/T+1开盘 · 卖出触发当日收盘</span></div>`;
 
   // 买入判定
   if(B.code){
@@ -2076,7 +2076,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       '<b style="color:var(--ink)">五指标横截面评分（0–100）</b>：M1=20日涨幅、M2=价格/MA20−1、M3=价格/MA20(t−5)−1、M4=MA20/MA60−1、M5=MA20/MA60(t−5)−1；每日对全池合格ETF各自排百分位(并列取平均)，按权重 30%/15%/10%/30%/15% 加权得总分。<br>'+
       '<b style="color:var(--ink)">绝对动量（开仓过滤）</b>：评分≥75 且同时满足 5 条——20日涨幅&gt;0、价格&gt;MA20、MA20&gt;MA60、价格&gt;MA20(t−5)、MA20&gt;MA60(t−5)。全按评分降序取第一个全部通过的ETF；<b>高溢价剔除</b>：溢价率＝收盘价/单位净值−1，&gt;5% 的候选剔除后顺延下一名（净值缺失不过滤）。<br>'+
       '<b style="color:var(--ink)">平仓 7 条件</b>：趋势1 连续2日收盘&lt;MA20；趋势2 连续2日MA20&lt;MA60；趋势3 连续2日20日涨幅&lt;0；相对4 连续2日排名跌出前3；相对5 连续2日评分&lt;65；风控6 固定止损−8%（独立触发）；风控7 移动止盈(浮盈曾达5%且从最高收盘回撤4%)。<br>'+
-      '<b style="color:var(--ink)">交易规则</b>：T日收盘出信号→T+1开盘成交；单ETF 100%仓，无合格标的则空仓持币；成交价含 0.05% 滑点，佣金万2.5（最低5元）。'+
+      '<b style="color:var(--ink)">交易规则</b>：买入＝T日收盘出信号→T+1开盘成交；卖出＝平仓条件触发当日收盘价成交（2026-12-12改为与RPS轮动一致）；单ETF 100%仓，无合格标的则空仓持币；成交价含 0.05% 滑点，佣金万2.5（最低5元）。'+
       '</div></details>';
   }
 
@@ -2105,6 +2105,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       const box=document.getElementById('momCustom');
       if(box)box.style.display=(range==='custom')?'flex':'none';
       renderCurve();
+      if(typeof renderMomTrades==='function')renderMomTrades();  // 明细随区间联动过滤
     });
     const mApply=document.getElementById('momApply');
     if(mApply)mApply.onclick=()=>{
@@ -2114,6 +2115,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       customStart=s;customEnd=e;
       document.getElementById('momCustomMsg').textContent=`区间 ${s} ~ ${e}`;
       renderCurve();
+      if(typeof renderMomTrades==='function')renderMomTrades();  // 明细随自定义区间联动过滤
     };
     const _m=document.getElementById('momCurveMeta');
     if(_m)_m.textContent=`固定参数 · ${curve[0].d} 至 ${curve[curve.length-1].d} · ${curve.length} 个交易日`;
@@ -2127,16 +2129,21 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     if(rk==='ytd'){const y=c[c.length-1].d.slice(0,4);const i=c.findIndex(p=>p.d>=y+'-01-01');return c.slice(i<0?0:i);}
     const r=RANGES.find(x=>x.k===rk);return c.slice(Math.max(0,c.length-(r?r.n:c.length)));
   }
+  // 【2026-12-12】区间起止日：供交易明细按同一区间过滤，与净值曲线联动
+  function rangeBounds(c,rk){
+    const seg=sliceCurve(c,rk);
+    return seg.length?{s:seg[0].d,e:seg[seg.length-1].d}:null;
+  }
   // 无费用净值曲线：与 RPS 轮动同口径——起点=1，逐日账户收益累乘，空仓零收益，不含佣金/滑点。
   // 关键：必须用「真实账户逐日收益」(eq[i]/eq[i-1]-1)，它会完整保留换仓日的隔夜跳空——那是真实市场
-  //   波动，不是费用。原错误算法用「同标的收盘价/前收盘价」并在换仓日记 0，把 102 个换仓日的跳空
-  //   全部抹掉，导致虚高到 +1858%（真实含费 +434.8%）。
-  // 去费用方式：在成交当日，把该日实际佣金(fee)与滑点按权益比例加回，得到不含交易成本的收益。
-  const noFeeCurve=(()=>{
-    if(!curve.length)return [];
+  //   波动，不是费用。去费用方式：在成交当日，把该日实际佣金(fee)与滑点按权益比例加回。
+  // 【2026-12-12】改为通用函数：基准线与高开1%版走同一套无费算法，保证两条曲线同口径可直接比较。
+  //   之前高开虚线直接读 results_gap1 原始权益(含费)，导致基准线(无费458%)与高开线(含费449%)口径不一致、排序颠倒。
+  function buildNoFeeCurve(rawCurve, trades){
+    if(!rawCurve||!rawCurve.length)return [];
     // 汇总每个成交日的佣金(元)与成交笔数（t[1]=成交日, t[5]=结果, t[6]=detail 含 fee=）
     const feeByDay={}, nByDay={};
-    (M.trades||[]).forEach(t=>{
+    (trades||[]).forEach(t=>{
       if((t[5]||'')!=='OK')return;
       const d=t[1]; if(!d)return;
       const m=(t[6]||'').match(/fee=([\d.]+)/);
@@ -2145,19 +2152,28 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     });
     const SLIP=0.0005; // 滑点 0.05%，买卖各计一次
     let eq=1;
-    return curve.map((p,i)=>{
+    return rawCurve.map((p,i)=>{
       if(i>0){
-        let r=p.eq/curve[i-1].eq;             // 真实账户当日收益（含换仓跳空）
+        let r=p.eq/rawCurve[i-1].eq;          // 真实账户当日收益（含换仓跳空）
         const n=nByDay[p.d]||0;
         if(n){
-          const fr=(feeByDay[p.d]||0)/curve[i-1].eq + n*SLIP; // 当日费用率
+          const fr=(feeByDay[p.d]||0)/rawCurve[i-1].eq + n*SLIP; // 当日费用率
           if(fr>0&&fr<0.2) r=r/(1-fr);        // 剔除佣金+滑点
         }
         eq*=r;
       }
       return {d:p.d,eq:eq,code:p.code,state:p.state};
     });
+  }
+  const noFeeCurve=buildNoFeeCurve(curve,M.trades);
+  // 高开1%版无费曲线：M.gap1.curve 是 {日期: 权益} 字典，转成 [{d,eq}] 后用同一函数去费
+  const gapNoFeeCurve=(()=>{
+    const gm=M.gap1&&M.gap1.curve;
+    if(!gm)return [];
+    const arr=Object.keys(gm).sort().map(d=>({d:d,eq:gm[d]}));
+    return buildNoFeeCurve(arr,(M.gap1&&M.gap1.trades)||[]);
   })();
+  const gapNoFeeMap={};gapNoFeeCurve.forEach(p=>{gapNoFeeMap[p.d]=p.eq;});
   function renderCurve(){
     const el=document.getElementById('momCurve');
     if(!noFeeCurve.length){el.innerHTML='<div class="note">净值数据未生成</div>';return;}
@@ -2169,11 +2185,11 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const X=i=>PAD+(i/(seg.length-1))*(W-PAD-RIGHT);
     // 指数对比（可选）
     const bSeries=benchSeries(seg.map(p=>p.d),benchSel2);
-    // 高开1%版叠加（同日期对齐、各自起点归一化）
+    // 高开1%版叠加（同日期对齐、各自起点归一化；两条线同为无费用口径，可直接比较）
     let gvals=[];
-    if(showGap && M.gap1 && M.gap1.available){
-      const gmap=M.gap1.curve||{}, gbase=gmap[seg[0].d];
-      gvals=seg.map(p=>{const gv=gmap[p.d];return (gv!=null&&gbase)?gv/gbase:null;});
+    if(showGap && gapNoFeeCurve.length){
+      const gbase=gapNoFeeMap[seg[0].d];
+      gvals=seg.map(p=>{const gv=gapNoFeeMap[p.d];return (gv!=null&&gbase)?gv/gbase:null;});
     }
     const hasGap=gvals.filter(v=>v!=null).length>1;
     // 统一 Y 轴范围：策略 + 指数 + 高开版
@@ -2245,7 +2261,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       const det=t[6]||'', px=pick(det,'px'), score=pick(det,'score'), why=pick(det,'why');
       if(t[2]==='BUY_STOCK'){
         if(open[t[3]]) rounds.push({...open[t[3]], selling:false});
-        // t[0]=信号日(T日收盘确认)  t[1]=成交日(T+1开盘)；买入动作展示成交日，买入信号展示信号日
+        // 买入: t[0]=信号日(T日收盘确认) t[1]=成交日(T+1开盘); 卖出: t[1]=成交日(触发当日收盘, 与t[0]同日)
         open[t[3]]={name:t[4],code:t[3],sig:t[0],buy:t[1],buyPx:px,score:score,why:why,selling:false};
       }else if(t[2]==='SELL_STOCK'){
         const o=open[t[3]];
@@ -2262,7 +2278,15 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   };
   const renderMomTrades=()=>{
     const isGap=momTradeMode==='gap'&&gapAvail;
-    const trades=isGap?M.gap1.trades:(M.trades||[]);
+    let trades=isGap?M.gap1.trades:(M.trades||[]);
+    // 【2026-12-12】按净值曲线当前区间过滤交易明细：与曲线同区间，只显示买入成交日落在区间内的轮次
+    const bounds=rangeBounds(curve,range);
+    let rangeNote='';
+    if(bounds){
+      const before=trades.length;
+      trades=trades.filter(t=>t[1]>=bounds.s&&t[1]<=bounds.e);
+      rangeNote=` · <b>区间 ${bounds.s} ~ ${bounds.e}</b>（${trades.length}/${before} 条成交）`;
+    }
     const {rounds,okN}=buildRounds(trades);
     const verBadge=isGap
       ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:var(--gold);color:#fff">高开1%版</span>`
@@ -2272,7 +2296,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
         `<span style="font-size:11px;color:var(--blue)">持有中</span>`;
       const pxrow=`<div class="pxrow">
         <span class="px">买入 <b>${r.buy}</b> @ <b>${r.buyPx||'—'}</b><span style="font-size:10px;color:var(--muted)"> T+1开盘</span></span>`+
-        (r.selling?`<span class="px">卖出 <b>${r.sell||'—'}</b> @ <b>${r.sellPx||'—'}</b></span>
+        (r.selling?`<span class="px">卖出 <b>${r.sell||'—'}</b> @ <b>${r.sellPx||'—'}</b><span style="font-size:10px;color:var(--muted)"> 当日收盘</span></span>
         <span class="px">持有 <b>${r.hold||'—'}</b> 天</span>
         <span class="px">卖出原因 <b style="color:${String(r.reason).includes('止损')?'var(--green)':'var(--blue)'}">${r.reason||'—'}</b></span>`:'')+
         `</div>`;
@@ -2283,18 +2307,19 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     // 高开版额外列规避清单，与基准版明确区分
     let skipBlock='';
     if(isGap){
-      const sk=M.gap1.skipped_detail||[];
+      let sk=M.gap1.skipped_detail||[];
+      if(bounds)sk=sk.filter(g=>g.exec_date>=bounds.s&&g.exec_date<=bounds.e);  // 规避清单同步按区间过滤
       const nameMap={};(M.gap1.trades||[]).forEach(t=>{if(t[3])nameMap[t[3]]=t[4];});
-      skipBlock=sk.length?`<details class="safe-detail" style="margin:10px 0"><summary>高开&gt;1% 规避清单：共 <b>${sk.length}</b> 次（点击展开）</summary>
+      skipBlock=sk.length?`<details class="safe-detail" style="margin:10px 0"><summary>高开&gt;1% 规避清单：区间内 <b>${sk.length}</b> 次（点击展开）</summary>
         <div style="color:var(--muted);font-size:11px;margin:6px 0 3px">当日拟买入标的开盘高开超过阈值 → 放弃该信号、继续持币；下一交易日按新信号另行建仓。</div>
         <div style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px">${sk.slice().reverse().map(g=>`<span>${g.exec_date} ${nameMap[g.code]||g.code} 高开<b class="up">+${g.gap}%</b></span>`).join('')}</div></details>`:'';
     }
     document.getElementById('momTrades').innerHTML=(cards||'<div class="note">暂无成交轮次</div>')+
       skipBlock+(rounds.length>24?`<div class="note">共 ${rounds.length} 轮，仅展示最近 24 轮</div>`:'');
     const verTxt=isGap?'高开1%版（买入日开盘涨幅>1%则放弃信号）':'基准版（不设高开过滤）';
-    document.getElementById('momTradesNote').innerHTML=`当前显示：<b>${verTxt}</b> · 共 ${rounds.length} 轮（买入→卖出配对，最新在前），其中已完成 ${rounds.filter(r=>r.selling).length} 轮、持有中 ${rounds.filter(r=>!r.selling).length} 轮。`+
-      `明细口径：<b>买入信号</b>=T日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=T+1开盘（信号日与成交日为相邻两个交易日，不要混为一天）；<b>卖出原因</b>=7条平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 风控6止损 / 风控7移动止盈）。`+
-      `<b>持有</b>=买入成交日→卖出成交日的交易日数；<b>收益</b>=卖出价÷买入价−1（不含佣金/滑点，与净值曲线同口径）。原始执行 ${trades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
+    document.getElementById('momTradesNote').innerHTML=`当前显示：<b>${verTxt}</b>${rangeNote} · 共 ${rounds.length} 轮（买入→卖出配对，最新在前），其中已完成 ${rounds.filter(r=>r.selling).length} 轮、持有中 ${rounds.filter(r=>!r.selling).length} 轮。`+
+      `明细口径：<b>买入信号</b>=T日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=T+1开盘（信号日与成交日为相邻两个交易日，不要混为一天）；<b>卖出成交</b>=平仓条件触发当日收盘价（与信号日同一天，非T+1；2026-12-12起与RPS轮动一致）；<b>卖出原因</b>=7条平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 风控6止损 / 风控7移动止盈）。`+
+      `<b>持有</b>=买入成交日→卖出成交日的交易日数；<b>收益</b>=卖出价÷买入价−1（不含佣金/滑点，与净值曲线同口径）。区间内执行 ${trades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
   };
   const mtTabs=document.getElementById('momTradeTabs');
   if(gapAvail){
