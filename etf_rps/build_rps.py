@@ -564,21 +564,23 @@ def load_gap1_results(names=None):
     import csv, json, time
     names = names or {}
     out = {'available': False, 'perf': [], 'curve': {}, 'skipped': 0,
-           'skipped_detail': [], 'stamp': '', 'buys': 0, 'trades': []}
+           'skipped_detail': [], 'stamp': '', 'buys': 0, 'trades': [],
+           'holding': None}
     if not os.path.isdir(MOM_GAP_RESULTS):
         return out
     out['available'] = True
     out['perf'] = _parse_perf_md(os.path.join(MOM_GAP_RESULTS, 'performance_report.md'))
-    # 净值曲线 {date: 归一化前 equity}
+    # 净值曲线 {date: 归一化前 equity}（末日持仓快照在 trades 解析之后补，见下方）
     dp = os.path.join(MOM_GAP_RESULTS, 'daily_positions.csv')
     if os.path.exists(dp):
         try:
-            with open(dp, encoding='utf-8-sig') as f:
-                for r in csv.DictReader(f):
-                    try:
-                        out['curve'][r['date']] = round(float(r['equity']), 2)
-                    except Exception:
-                        pass
+            rows_dp = list(csv.DictReader(open(dp, encoding='utf-8-sig')))
+            for r in rows_dp:
+                try:
+                    out['curve'][r['date']] = round(float(r['equity']), 2)
+                except Exception:
+                    pass
+            out['_dp_last'] = rows_dp[-1] if rows_dp else None  # 暂存末行，供 holding 反推
         except Exception as e:
             print(f'[momentum] 解析高开版曲线失败: {e}')
     # 高开版成交明细（与基准版同格式，供交易明细区切换对比）
@@ -596,6 +598,33 @@ def load_gap1_results(names=None):
                     r.get('result', ''), r.get('detail', '')])
         except Exception as e:
             print(f'[momentum] 解析高开版成交明细失败: {e}')
+    # 末日持仓快照（trades 已就绪，与基准版同口径反推买入价/建仓日/评分）
+    last = out.pop('_dp_last', None)
+    if last:
+        code = (last.get('code') or '').strip()
+        eq = float(last.get('equity') or 0)
+        sh = float(last.get('shares') or 0)
+        if code and code != 'CASH':
+            buy_px = buy_date = buy_score = None
+            for tr in reversed(out['trades']):
+                if tr[2] == 'BUY_STOCK' and tr[3] == code and tr[5] == 'OK':
+                    import re as _re
+                    m = _re.search(r'px=([\d.]+)', tr[6])
+                    if m: buy_px = float(m.group(1))
+                    buy_date = tr[1]
+                    ms = _re.search(r'score=([\d.]+)', tr[6])
+                    if ms: buy_score = float(ms.group(1))
+                    break
+            out['holding'] = {'code': code, 'name': names.get(code, code),
+                              'date': last['date'], 'equity': round(eq, 2),
+                              'buyPx': buy_px, 'buyDate': buy_date,
+                              'buyScore': buy_score, 'shares': round(sh, 2),
+                              'state': last.get('state', '')}
+        else:
+            out['holding'] = {'code': 'CASH', 'name': '空仓（持币）',
+                              'date': last['date'], 'equity': round(eq, 2),
+                              'buyPx': None, 'shares': 0,
+                              'state': last.get('state', '')}
     sj = os.path.join(MOM_GAP_RESULTS, 'gap1_summary.json')
     if os.path.exists(sj):
         try:
@@ -1613,24 +1642,36 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       `<div class="note" style="margin-top:10px">${gapTxt}</div>`;
     return;
   }
-  const h=R.holding;
-  if(h){
-    const ret=(h.last_px&&h.buy_px)?(h.last_px/h.buy_px-1)*100:0;
-    const dd=(h.peak&&h.last_px)?(h.peak-h.last_px)/h.peak*100:0;
-    const days=(R.curve&&R.curve.length)?(R.curve.length-1-h.i):0;
-    el.innerHTML=
-      `<div class="bsig-top"><span class="bsig-badge hold">当前持仓</span>`+
-      `<b style="font-size:17px">${h.code} ${h.name}</b>`+
-      `<span style="font-size:12px;color:var(--muted)">买入 ${h.buy} · 持有 ${days} 个交易日 · ${h.t0?'T+0':'T+1'}</span></div>`+
-      `<div class="bsig-grid">`+
-        `<div class="bsig-kv"><div class="k">买入价</div><div class="v">${Number(h.buy_px).toFixed(3)}</div></div>`+
-        `<div class="bsig-kv"><div class="k">最新价</div><div class="v">${Number(h.last_px||h.buy_px).toFixed(3)}</div></div>`+
-        `<div class="bsig-kv"><div class="k">浮动收益</div><div class="v ${cls(ret)}">${ret>0?'+':''}${fmt(ret)}%</div></div>`+
-        `<div class="bsig-kv"><div class="k">距持仓最高价回撤</div><div class="v">${fmt(dd)}%</div></div>`+
+  const h=R.holding, hg=RG.holding;
+  if(h||hg){
+    const rpsHoldCard=(hold,verTag,verColor,curveArr)=>{
+      if(!hold||hold.status!=='持有中') return `<div style="flex:1;min-width:280px;border:1px solid var(--line);border-radius:9px;padding:10px 12px">
+        <div class="bsig-top" style="margin-top:0"><span class="tag" style="font-size:10px;padding:2px 7px;background:${verColor};color:#fff">${verTag}</span></div>
+        <div class="bsig-top" style="margin-top:4px"><span class="bsig-badge safe">当前空仓</span><b style="font-size:15px">资金持币观望</b></div>
+        <div class="note" style="margin-top:8px;font-size:11px">无持仓，等合格信号出现后下一交易日开盘切入。</div></div>`;
+      const ret=(hold.last_px&&hold.buy_px)?(hold.last_px/hold.buy_px-1)*100:0;
+      const dd=(hold.peak&&hold.last_px)?(hold.peak-hold.last_px)/hold.peak*100:0;
+      const days=(curveArr&&curveArr.length)?(curveArr.length-1-hold.i):0;
+      return `<div style="flex:1;min-width:280px;border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:#fff">
+        <div class="bsig-top" style="margin-top:0"><span class="tag" style="font-size:10px;padding:2px 7px;background:${verColor};color:#fff">${verTag}</span></div>
+        <div class="bsig-top" style="margin-top:4px"><span class="bsig-badge hold">当前持仓</span>`+
+        `<b style="font-size:16px">${hold.code} ${hold.name}</b>`+
+        `<span style="font-size:11px;color:var(--muted)">买入 ${hold.buy} · 持有 ${days} 日 · ${hold.t0?'T+0':'T+1'}</span></div>`+
+        `<div class="bsig-grid">`+
+          `<div class="bsig-kv"><div class="k">买入价</div><div class="v">${Number(hold.buy_px).toFixed(3)}</div></div>`+
+          `<div class="bsig-kv"><div class="k">最新价</div><div class="v">${Number(hold.last_px||hold.buy_px).toFixed(3)}</div></div>`+
+          `<div class="bsig-kv"><div class="k">浮动收益</div><div class="v ${cls(ret)}">${ret>0?'+':''}${fmt(ret)}%</div></div>`+
+          `<div class="bsig-kv"><div class="k">距最高回撤</div><div class="v">${fmt(dd)}%</div></div>`+
+        `</div>`+
+        `<div class="recent-sig" style="font-size:11px">信号日 <b>${hold.sigDate||'-'}</b> · RPS20 <b>${fmt(hold.sigR20)}</b> · 趋势分 <b>${Number(hold.sigScore||0).toFixed(1)}</b></div>
+      </div>`;
+    };
+    el.innerHTML=`<div style="font-size:12px;color:var(--muted);margin-bottom:7px">回测末日持仓（基准版 与「高开&gt;1%不买」版可能因过滤高开信号而持仓不同）；当日无新买入信号则继续持有。</div>`+
+      `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:stretch">`+
+        rpsHoldCard(h,'基准版','var(--blue)',R.curve||[])+
+        rpsHoldCard(hg,'高开1%版（防追高）','var(--gold)',RG.curve||[])+
       `</div>`+
-      `<div class="note" style="margin-top:10px">当日无新买入信号，继续持有。卖出条件：持仓期最高价回撤 ≥6%（按收盘判定），或收盘价跌破 MA20；触发后转现金观望。</div>`+
-      `<div class="recent-sig">信号日 <b>${h.sigDate||'-'}</b> · 信号RPS20 <b>${fmt(h.sigR20)}</b> · RPS60 <b>${fmt(h.sigR60)}</b> · 连续前5 <b>${h.sigStreak5||0}天</b> · 信号日趋势分 <b>${Number(h.sigScore||0).toFixed(1)}</b></div>`+
-      `<div class="note" style="margin-top:6px;font-size:11px">这里的「信号日趋势分」是 <b>${h.sigDate||'-'} 买入当天的历史快照</b>（策略趋势分公式：RPS20×连续强势天数 + RPS20×连续前10天数×0.5），<b>固定不变</b>，用于回溯当初为何买入；与下方「明日候选」表里的当前实时趋势分<b>日期不同、不可直接比较</b>。</div>`;
+      `<div class="note" style="margin-top:10px">卖出条件：持仓期最高价回撤 ≥6%（按收盘判定），或收盘价跌破 MA20；触发后转现金观望。信号日趋势分为<b>买入当天历史快照（固定不变）</b>，与下方「明日候选」当前实时趋势分日期不同、不可直接比较。</div>`;
     return;
   }
   const last=(R.trades||[])[0];
@@ -1766,14 +1807,29 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     <polyline points="${pts}" fill="none" stroke="var(--red)" stroke-width="2"/>
     ${endDots}${endLabels}
   </svg>`;
-  // 区间统计: 从切片曲线重算收益/回撤; 轮次按区间内买入日过滤
+  // 区间统计: 从切片曲线重算收益/回撤; 明细按"卖出日在区间内 或 区间末持有"过滤（与动量明细同口径）
   const cum=(nEq(curve[curve.length-1].eq)-1)*100;
   const cumOv=(ovLastIdx!=null&&ovLastIdx>=0)?(ovVals[ovLastIdx]-1)*100:0;
   const mddOf=(vals)=>{let pk=1,m=0;for(const v of vals){pk=Math.max(pk,v);m=Math.min(m,v/pk-1);}return m*100;};
   const mdd=mddOf(curve.map(p=>nEq(p.eq)));
   const startD=curve[0].date, endD=curve[curve.length-1].date;
-  const inRange=(t)=>t.buy>=startD&&t.buy<=endD;
-  const periodTrades=R.trades.filter(inRange);
+  // 区间末持仓代码：从区间切片末日的 pos 反推（而非全量 holding.status）
+  const endPos=curve[curve.length-1].pos;
+  // 区间末仍持有的已完成轮次（买入<=区间末 且 卖出在区间末之后）
+  const heldAtEnd=(t)=>!!(t.end&&t.end>endD&&t.buy<=endD);
+  // 已配对轮次：卖出日在区间内 或 区间末仍持有（跨区间买入的也不拆散）
+  //   注：RPS 的当前持仓单独存在 holding、不在 trades；若区间末=holding.code，持有卡另行生成。
+  const periodTrades=(R.trades||[]).filter(t=>(t.end&&t.end>=startD&&t.end<=endD)||heldAtEnd(t));
+  // 区间内收益(归一化权益)：取 <=d 的最后一点 eq / 区间起点 eq
+  const eqAtDate=(d)=>{let v=null;for(const p of curve){if(p.date<=d)v=p.eq;else break;}return v;};
+  periodTrades.forEach(t=>{
+    // 跨区间轮次(买入在区间外、卖出在区间内)：标注区间内收益
+    if(t.buy<startD&&t.end){const e0=eqAtDate(startD),e1=eqAtDate(t.end);t.rangeRet=(e0&&e1)?((e1/e0-1)*100):null;}
+    t.viewHolding=heldAtEnd(t);
+  });
+  // 区间末持有 = 已卖出但卖在区间末之后的历史轮次，或 仍持有中的 holding（区间末 pos 命中）
+  const futureSellT=periodTrades.find(t=>t.viewHolding);
+  const holdingAtEnd=(R.holding&&R.holding.status==='持有中'&&endPos&&endPos===R.holding.code&&R.holding.buy<=endD)?R.holding:null;
   const closed=periodTrades.filter(t=>t.ret!=null);
   const wins=closed.filter(t=>t.ret>0).length;
   const winRate=closed.length?wins/closed.length*100:0;
@@ -1788,30 +1844,35 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       <span>趋势分 <b>${fmt(t.sigScore)}</b></span></div>`;
   };
   let hld='';
-  if(R.holding && R.holding.status==='持有中'){
-    const H=R.holding;
-    const curPx=H.last_px||H.buy_px;
-    const pnl=(curPx/H.buy_px-1)*100;
-    const dd=H.peak>0?(H.peak-curPx)/H.peak*100:0;
-    const stopPx=(H.peak*0.94).toFixed(3);
+  // 区间末持有卡：① 已卖出但卖在区间末之后的历史轮次 ② 区间末仍持有中的 holding（pos 命中）
+  const holdSrc = futureSellT ? {t:futureSellT} : (holdingAtEnd?{t:holdingAtEnd,fromHolding:true}:null);
+  if(holdSrc){
+    const H=holdSrc.t, fromHolding=!!holdSrc.fromHolding;
+    const buyEq=eqAtDate(H.buy), endEq=eqAtDate(endD);
+    const pnl=(buyEq&&endEq)?((endEq/buyEq-1)*100):((H.last_px&&H.buy_px)?(H.last_px/H.buy_px-1)*100:0);
+    const curPx=(H.buy_px&&pnl!=null)?(Number(H.buy_px)*(1+pnl/100)).toFixed(3):(H.last_px||H.buy_px);
+    const peakV=H.peak||null;
+    const dd=(peakV&&curPx)?(peakV-curPx)/peakV*100:0;
+    const stopPx=peakV?(peakV*0.94).toFixed(3):'—';
     let hd=0;
-    for(let j=full.length-1;j>=0 && full[j].pos===H.code;j--) hd++;
+    for(let j=curve.length-1;j>=0 && curve[j].pos===H.code;j--) hd++;
     hld=`<div class="trade-card hold" style="margin:8px 0 12px">
       <div class="hd"><b>${rpsVerBadge} 当前持有 · ${H.name} <span class="code">${H.code}</span></b>
         <span class="${cls(pnl)}" style="font-size:14px">浮盈 ${pnl>0?'+':''}${fmt(pnl)}%</span></div>
       <div class="pxrow">
         <span class="px">买入 <b>${H.buy}</b> @ <b>${H.buy_px}</b></span>
-        <span class="px">现价 <b>${curPx}</b></span>
+        <span class="px">现价 <b>${curPx}</b><span style="font-size:10px;color:var(--muted)"> 区间末${endD}</span></span>
         <span class="px">持有 <b>${hd}</b> 个交易日</span>
         <span class="px">止损线 <b>${stopPx}</b>（回撤6%）</span>
       </div>
       ${sigBar(H)}
-      <div style="color:var(--muted);margin-top:4px;font-size:11px">持仓期最高 ${H.peak} · 当前回撤 ${fmt(dd)}% · ${H.t0?'T+0 可当日回转':'T+1 次日才可卖'}</div>
+      <div style="color:var(--muted);margin-top:4px;font-size:11px">浮盈按区间末权益口径（与净值曲线同口径）${peakV?' · 持仓期最高 '+peakV+' · 当前回撤 '+fmt(dd)+'%':''} · ${H.t0?'T+0 可当日回转':'T+1 次日才可卖'}${fromHolding?' · 区间末仍持有中':''}</div>
     </div>`;
   }
-  const trades=periodTrades.slice(0,16).map(t=>{
+  const trades=periodTrades.filter(t=>!t.viewHolding).slice(0,16).map(t=>{
     const sellPx=t.sell_px!=null?t.sell_px:t.last_px;
-    return `<div class="trade-card"><div class="hd"><b>${rpsVerBadge} ${t.name} <span class="code">${t.code}</span>${t.t0?' <span class="tag b" style="font-size:10px;padding:2px 6px">T+0</span>':''}</b><span class="${cls(t.ret)}">${t.ret>0?'+':''}${fmt(t.ret)}%</span></div>
+    const rangeTag=(t.rangeRet!=null)?`<span style="font-size:10px;color:var(--muted)">区间内 <b class="${cls(t.rangeRet)}">${t.rangeRet>0?'+':''}${fmt(t.rangeRet)}%</b>（整轮跨区间）</span>`:'';
+    return `<div class="trade-card"><div class="hd"><b>${rpsVerBadge} ${t.name} <span class="code">${t.code}</span>${t.t0?' <span class="tag b" style="font-size:10px;padding:2px 6px">T+0</span>':''}</b><span class="${cls(t.ret)}">${t.ret>0?'+':''}${fmt(t.ret)}%</span>${rangeTag}</div>
       <div class="pxrow">
         <span class="px">买 <b>${t.buy}</b> @ <b>${t.buy_px}</b></span>
         <span class="px">卖 <b>${t.end}</b> @ <b>${sellPx}</b></span>
@@ -1866,7 +1927,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     benchBlock+ovBlock+gapBlock+
     (R.premiumFiltered&&R.premiumFiltered.length?`<div class="note" style="border-left:3px solid var(--red)"><b>高溢价剔除（共 ${R.premiumFiltered.length} 次）</b>：信号日溢价率&gt;${R.premiumThreshold||5}% 的候选被剔除，按趋势分顺延下一名；口径=收盘价/当日单位净值−1，净值缺失不过滤。<div style="margin-top:4px;color:var(--muted)">${R.premiumFiltered.slice(0,6).map(x=>`${x.date} ${x.name||x.code} <b class="up">+${x.premium}%</b>`).join(' · ')}${R.premiumFiltered.length>6?' ...':''}</div></div>`:'')+
     `<div class="note">买入：${R.buyRule}${R.gapLimit?`<br>追高过滤：开盘高开>${R.gapLimit}% 放弃`:''}<br>卖出：${R.sellRule}（回撤6%按持仓期盘中最高价→当日收盘价判定，盘中插针收盘收回不卖；跌破MA20按收盘价判定）<br><span style="color:var(--ink)">红线=策略净值（空仓持币）${bSeries.length?'，彩色虚线=所选指数':''}${ovPts?'，金色虚线=叠加对照版':''}</span></div>`+
-    `<div style="margin-top:12px"><b style="font-size:13px">轮动明细 · ${rpsVerLabel}</b> <span style="font-size:11px;color:var(--muted)">（区间内，最近16轮；用上方版本按钮切换基准/高开1%版）</span></div>`+(hld+trades||'<div class="note">该区间无交易</div>')+
+    `<div style="margin-top:12px"><b style="font-size:13px">轮动明细 · ${rpsVerLabel}</b> <span style="font-size:11px;color:var(--muted)">（卖出日在区间内或区间末持有，最近16轮；跨区间买入轮次标注「区间内收益」；用上方版本按钮切换基准/高开1%版）</span></div>`+(hld+trades||'<div class="note">该区间无交易</div>')+
     (periodTrades.length>16?`<div class="note">区间内共 ${periodTrades.length} 轮，仅展示最近16轮</div>`:'')+
     safeSegBlock;
   }
@@ -2005,26 +2066,36 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   document.getElementById('momPerfMeta').textContent='固定参数基准 · 产出 '+M.stamp;
 
   // ---- 当前持仓 / 买入信号 / 明日候选（格式对齐RPS轮动买入信号 .bsig-* 卡片）----
-  const H=M.holding, CAND=M.candidates||[], curve=M.curve||[];
+  const H=M.holding, HG=(M.gap1&&M.gap1.holding)||null, CAND=M.candidates||[], curve=M.curve||[];
   let statusHtml='';
   const lastDate=curve.length?curve[curve.length-1].d:'末日';
-  // ① 当前持仓 / 当前空仓
-  if(H){
-    const isDef=H.code==='CASH'||!H.code;
+  // ① 当前持仓：基准版 vs 高开1%版 并排（回测末日快照）
+  const momHoldCard=(hold,verTag,verColor)=>{
+    if(!hold)return `<div class="bsig-kv" style="color:var(--muted)">${verTag}：无数据</div>`;
+    const isDef=hold.code==='CASH'||!hold.code;
     let px='', pnlPct='';
-    if(H.buyPx && H.shares && !isDef){
-      px = H.equity / H.shares;
-      pnlPct = (px/H.buyPx-1)*100;
+    if(hold.buyPx && hold.shares && !isDef){
+      px = hold.equity / hold.shares;
+      pnlPct = (px/hold.buyPx-1)*100;
     }
-    statusHtml+=`<div class="bsig-top"><span class="bsig-badge ${isDef?'safe':'hold'}">${isDef?'当前空仓':'当前持仓'}</span>`+
-      `<b style="font-size:17px">${isDef?'资金持币观望':H.name+' <span class="code">'+H.code+'</span>'}</b>`+
-      `<span style="font-size:12px;color:var(--muted)">${H.date} 收盘快照${H.buyPx?' · 建仓 '+H.buyDate:''}</span></div>`+
+    return `<div style="flex:1;min-width:300px;border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:#fff">
+      <div class="bsig-top" style="margin-top:0"><span class="tag" style="font-size:10px;padding:2px 7px;background:${verColor};color:#fff">${verTag}</span></div>
+      <div class="bsig-top" style="margin-top:4px"><span class="bsig-badge ${isDef?'safe':'hold'}">${isDef?'当前空仓':'当前持仓'}</span>`+
+      `<b style="font-size:16px">${isDef?'资金持币观望':hold.name+' <span class="code">'+hold.code+'</span>'}</b></div>`+
       `<div class="bsig-grid">`+
-        `<div class="bsig-kv"><div class="k">建仓日</div><div class="v" style="font-size:14px">${H.buyPx?(H.buyDate||'-'):'-'}</div></div>`+
-        `<div class="bsig-kv"><div class="k">建仓价</div><div class="v" style="font-size:14px" title="回测记录的建仓成交价">${H.buyPx?H.buyPx:'-'}</div></div>`+
+        `<div class="bsig-kv"><div class="k">建仓日</div><div class="v" style="font-size:14px">${(!isDef&&hold.buyPx)?(hold.buyDate||'-'):'-'}</div></div>`+
+        `<div class="bsig-kv"><div class="k">建仓价</div><div class="v" style="font-size:14px" title="回测记录的建仓成交价">${(!isDef&&hold.buyPx)?hold.buyPx:'-'}</div></div>`+
         `<div class="bsig-kv"><div class="k">${isDef?'状态':'浮动盈亏'}</div><div class="v ${!isDef&&pnlPct!==''?cls(pnlPct):''}">${isDef?'空仓持币':(pnlPct!==''?(pnlPct>0?'+':'')+pnlPct.toFixed(2)+'%':'风险持仓')}</div></div>`+
       `</div>`+
-      `<div class="note" style="margin-top:10px">${isDef?'无合格标的时资金留作现金（零收益），等待下一交易日重新筛选。':'建仓评分 '+(H.buyScore!=null?fmt(H.buyScore):'-')+'。此卡为回测末日快照，非实时持仓。'}</div>`;
+      `<div class="note" style="margin-top:8px;font-size:11px">${hold.date||lastDate} 收盘快照${(!isDef&&hold.buyScore!=null)?' · 建仓评分 '+fmt(hold.buyScore):''}</div>
+    </div>`;
+  };
+  if(H||HG){
+    statusHtml+=`<div style="font-size:12px;color:var(--muted);margin-bottom:7px">回测末日持仓快照（基准版 与「高开&gt;1%不买」版可能因过滤高开信号而持仓不同）</div>`+
+      `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:stretch">`+
+        momHoldCard(H,'基准版','var(--blue)')+
+        momHoldCard(HG,'高开1%版（防追高）','var(--gold)')+
+      `</div>`;
   }
   // ② 截面第一 vs 当前持仓：同标的=继续持有无新信号；不同标的=待买信号
   if(CAND.length){
