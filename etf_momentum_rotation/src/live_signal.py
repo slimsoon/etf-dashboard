@@ -183,10 +183,16 @@ def main():
         else:
             verdict = '不买入 · 截面第一未过全部入场条件，继续持币'
         lead_days, runup10 = _lead_days_and_runup(rk, dates, top_code, dm)
+        # 高开+拦截版提示：榜首前10日涨幅>15% → 该版将作废此信号（纯提示，不改基准版判定）
+        RUN10_INTERCEPT = 15.0
+        run10_blocked = (runup10 is not None and runup10 > RUN10_INTERCEPT)
+        if run10_blocked and verdict.startswith('待买入'):
+            verdict += f'；⚠「高开+拦截版」此标的前10日涨幅{runup10:+.1f}%>{RUN10_INTERCEPT:.0f}%将被作废、当日不买'
         result['buy'] = {'code': top_code, 'name': names.get(top_code, top_code),
                          'score': round(top['score'], 2), 'rank': top['rank'],
                          'm1': round(top['m1'] * 100, 2), 'sameAsHold': same,
                          'leadDays': lead_days, 'runup10': runup10,
+                         'run10Blocked': run10_blocked,
                          'allPass': all_pass, 'checks': checks, 'verdict': verdict}
 
     # ===== 卖出信号：持仓7条逐条判定 =====

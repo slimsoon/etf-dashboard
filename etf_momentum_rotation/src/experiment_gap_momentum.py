@@ -9,8 +9,10 @@ from performance_analyzer import PerformanceAnalyzer
 from report_generator import ReportGenerator
 
 GAP = 1.0
+RUN10_LIMIT = 15.0  # 2026-12-12 拍板：高开版叠加前10日涨幅>15%拦截；基准版不启用
 cfg = load_config()
-bt = BacktestEngine(cfg, gap_limit=GAP, out_subdir='results_gap1').run()
+bt = BacktestEngine(cfg, gap_limit=GAP, out_subdir='results_gap1',
+                    run10_limit=RUN10_LIMIT).run()
 perf = PerformanceAnalyzer(cfg).analyze(bt)
 ReportGenerator(cfg).generate(bt, perf, out_subdir='results_gap1')
 
@@ -19,6 +21,9 @@ sells = [t for t in bt.trades if t['action'] == 'SELL_STOCK' and t['result'] == 
 
 summary = {
     'gap_limit': GAP,
+    'run10_limit': RUN10_LIMIT,
+    'run10_blocked_count': len(bt.se.run10_blocked),
+    'run10_blocked': bt.se.run10_blocked,
     'skipped_count': len(bt.skipped_gaps),
     'skipped': bt.skipped_gaps,
     'buys': len(buys),
@@ -29,7 +34,7 @@ summary = {
 }
 out = os.path.join(abs_path('results_gap1'), 'gap1_summary.json')
 json.dump(summary, open(out, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
-print(f'[gap1] 规避高开 {len(bt.skipped_gaps)} 次 | BUY_STOCK {len(buys)} 笔 (基准39)')
+print(f'[gap1] 规避高开 {len(bt.skipped_gaps)} 次 | run10>15%拦截 {len(bt.se.run10_blocked)} 次 | BUY_STOCK {len(buys)} 笔')
 for k, v in summary['performance'].items():
     print(f'  {k}: {v}')
 print('[done]', out)

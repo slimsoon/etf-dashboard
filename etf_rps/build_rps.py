@@ -710,6 +710,10 @@ def load_gap1_results(names=None):
             out['skipped'] = d.get('skipped_count', 0)
             out['buys'] = d.get('buys', 0)
             out['skipped_detail'] = d.get('skipped', [])
+            # 前10日涨幅>15%拦截明细（2026-12-12 拍板落地，与高开过滤叠加）
+            out['run10_limit'] = d.get('run10_limit', 0)
+            out['run10_blocked'] = d.get('run10_blocked', [])
+            out['run10_blocked_count'] = d.get('run10_blocked_count', 0)
         except Exception:
             pass
     # 绩效卡收益类指标统一无费口径（与净值曲线一致）：高开版 curve 是 {date:eq} 字典
@@ -2180,10 +2184,10 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     </div>`;
   };
   if(H||HG){
-    statusHtml+=`<div style="font-size:12px;color:var(--muted);margin-bottom:7px">回测末日持仓快照（基准版 与「高开&gt;1%不买」版可能因过滤高开信号而持仓不同）</div>`+
+    statusHtml+=`<div style="font-size:12px;color:var(--muted);margin-bottom:7px">回测末日持仓快照（基准版 与「高开&gt;1% + 前10涨幅&gt;15%拦截」版因过滤信号而持仓可能不同）</div>`+
       `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:stretch">`+
         momHoldCard(H,'基准版','var(--blue)')+
-        momHoldCard(HG,'高开1%版（防追高）','var(--gold)')+
+        momHoldCard(HG,'高开+拦截版（防追高）','var(--gold)')+
       `</div>`;
   }
   // ② 截面第一 vs 当前持仓：同标的=继续持有无新信号；不同标的=待买信号
@@ -2255,7 +2259,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const hasGap=M.gap1&&M.gap1.available&&Object.keys(M.gap1.curve||{}).length>0;
     const cFirst=curve[0].d, cLast=curve[curve.length-1].d;
     tabsEl.innerHTML=RANGES.map(r=>`<button data-r="${r.k}" class="${r.k==='all'?'on':''}">${r.label}</button>`).join('')+
-      (hasGap?`<label style="margin-left:12px;font-size:12px;cursor:pointer;color:var(--muted)"><input type="checkbox" id="momGapToggle" style="vertical-align:middle"> 叠加高开1%版</label>`:'')+
+      (hasGap?`<label style="margin-left:12px;font-size:12px;cursor:pointer;color:var(--muted)"><input type="checkbox" id="momGapToggle" style="vertical-align:middle"> 叠加高开+拦截版</label>`:'')+
       `<span class="custom-range" id="momCustom"><input type="date" id="momCS" value="${cFirst}" min="${cFirst}" max="${cLast}"><span style="color:var(--muted)">至</span><input type="date" id="momCE" value="${cLast}" min="${cFirst}" max="${cLast}"><button class="range-apply" id="momApply">应用</button><span id="momCustomMsg" style="color:var(--muted)"></span></span>`;
     const gt=document.getElementById('momGapToggle');
     if(gt)gt.onchange=()=>{showGap=gt.checked;renderCurve();};
@@ -2378,7 +2382,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     // 区间统计（与RPS轮动口径一致：区间/区间收益/最大回撤/轮次/胜率/平均持仓）
     const cum=(vals[vals.length-1]-1)*100;
     let pk=1,mdd=0;for(const v of vals){pk=Math.max(pk,v);mdd=Math.min(mdd,v/pk-1);}
-    const gapStat=hasEwGap()?`<span>高开1%版 <b style="color:var(--blue)">${((gvals.filter(v=>v!=null).pop()-1)*100)>0?'+':''}${fmt2((gvals.filter(v=>v!=null).pop()-1)*100)}%</b> <span style="color:var(--muted)">(虚线)</span></span>`:'';
+    const gapStat=hasEwGap()?`<span>高开+拦截版 <b style="color:var(--blue)">${((gvals.filter(v=>v!=null).pop()-1)*100)>0?'+':''}${fmt2((gvals.filter(v=>v!=null).pop()-1)*100)}%</b> <span style="color:var(--muted)">(虚线)</span></span>`:'';
     const svg=`<svg class="curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
       <line x1="${PAD}" y1="${MAIN_H-PAD}" x2="${X(seg.length-1)}" y2="${MAIN_H-PAD}" stroke="var(--line)"/>
       <line x1="${PAD}" y1="${y1}" x2="${X(seg.length-1)}" y2="${y1}" stroke="var(--muted)" stroke-dasharray="3 3" opacity="0.5"/>
@@ -2482,7 +2486,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     }
 
     const verBadge=isGap
-      ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:var(--gold);color:#fff">高开1%版</span>`
+      ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:var(--gold);color:#fff">高开+拦截版</span>`
       : `<span class="tag" style="font-size:10px;padding:2px 7px">基准版</span>`;
     const cards=rounds.slice(0,24).map(r=>{
       // 持有中：RPS 式「当前持有 · 名称 代码 + 浮盈%」；已完成：整轮收益% + 跨区间时附注区间内收益
@@ -2528,17 +2532,23 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       skipBlock=sk.length?`<details class="safe-detail" style="margin:10px 0"><summary>高开&gt;1% 规避清单：区间内 <b>${sk.length}</b> 次（点击展开）</summary>
         <div style="color:var(--muted);font-size:11px;margin:6px 0 3px">当日拟买入标的开盘高开超过阈值 → 放弃该信号、继续持币；下一交易日按新信号另行建仓。</div>
         <div style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px">${sk.slice().reverse().map(g=>`<span>${g.exec_date} ${nameMap[g.code]||g.code} 高开<b class="up">+${g.gap}%</b></span>`).join('')}</div></details>`:'';
+      // 前10日涨幅>15%拦截清单（与高开过滤叠加，2026-12-12落地）
+      let r10=M.gap1.run10_blocked||[];
+      if(bounds)r10=r10.filter(g=>g.date>=bounds.s&&g.date<=bounds.e);
+      skipBlock+=r10.length?`<details class="safe-detail" style="margin:10px 0"><summary>前10日涨幅&gt;15% 拦截清单：区间内 <b>${r10.length}</b> 次（点击展开）</summary>
+        <div style="color:var(--muted);font-size:11px;margin:6px 0 3px">T日收盘选中的候选若前10日涨幅已超15%（追高风险）→ 整条买入信号作废、当日不买、继续持币；下一交易日重新找新信号（A节奏不变、不顺延下一名）。长历史验证：前10日涨幅是双策略唯一显著的负向因子。</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px">${r10.slice().reverse().map(g=>`<span>${g.date} ${nameMap[g.code]||g.code} 前10涨幅<b class="up">+${g.run10}%</b></span>`).join('')}</div></details>`:'';
     }
     document.getElementById('momTrades').innerHTML=(cards||'<div class="note">暂无成交轮次</div>')+
       skipBlock+(rounds.length>24?`<div class="note">共 ${rounds.length} 轮，仅展示最近 24 轮</div>`:'');
-    const verTxt=isGap?'高开1%版（买入日开盘涨幅>1%则放弃信号）':'基准版（不设高开过滤）';
+    const verTxt=isGap?'高开1% + 前10日涨幅>15%拦截版（双重防追高：买入日开盘高开>1%放弃；或T日选中候选前10涨幅>15%信号作废）':'基准版（不设高开过滤、不设涨幅拦截）';
     document.getElementById('momTradesNote').innerHTML=`当前显示：<b>${verTxt}</b>${rangeNote} · 共 ${rounds.length} 轮（买入→卖出配对，最新在前），其中已完成 ${rounds.filter(r=>!r.viewHolding).length} 轮、区间末持有 ${rounds.filter(r=>r.viewHolding).length} 轮。`+
       `明细口径：<b>买入信号</b>=T日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=T+1开盘（信号日与成交日为相邻两个交易日，不要混为一天）；<b>卖出成交</b>=平仓条件触发当日收盘价（与信号日同一天，非T+1；2026-12-12起与RPS轮动一致）；<b>卖出原因</b>=7条平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 风控6止损 / 风控7移动止盈）。`+
       `<b>收益</b>=无费口径整轮收益（无滑点卖原价÷无滑点买原价−1，已剔除滑点，与页面展示的买入/卖出价自洽；如513290显示+1.27%）；<b>买入/卖出价</b>=无滑点原价（如收盘1.996而非含滑点1.9950）。区间明细按<b>卖出日</b>筛选（跨区间买入的轮次也会列出并标注"区间内收益"=区间起点权益→卖出日权益，与曲线同口径）；<b>持有中</b>浮盈=区间末权益÷买入日权益−1，现价=买入价×(1+浮盈)。全部成交 ${allTrades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
   };
   const mtTabs=document.getElementById('momTradeTabs');
   if(gapAvail){
-    mtTabs.innerHTML=`<button data-mtmode="base" class="${momTradeMode==='base'?'on':''}">基准版</button><button data-mtmode="gap" class="${momTradeMode==='gap'?'on':''}">高开1%版（防追高）</button>`;
+    mtTabs.innerHTML=`<button data-mtmode="base" class="${momTradeMode==='base'?'on':''}">基准版</button><button data-mtmode="gap" class="${momTradeMode==='gap'?'on':''}">高开+拦截版（防追高）</button>`;
     mtTabs.querySelectorAll('button').forEach(b=>{
       b.onclick=()=>{
         mtTabs.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));

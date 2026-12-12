@@ -7,11 +7,27 @@ from premium_filter import PremiumFilter
 
 
 class SignalEngine:
-    def __init__(self, cfg=None, dm=None):
+    def __init__(self, cfg=None, dm=None, run10_limit=0):
         self.cfg = cfg or load_config()
         self.ex = self.cfg['exit']
         # 高溢价过滤：dm缺失时保持旧行为（兼容隔离实验脚本）
         self.pf = PremiumFilter(self.cfg, dm) if dm is not None else None
+        # 前10日涨幅拦截（2026-12-12 拍板落地）：run10>阈值→买入信号作废、保持空仓。
+        # 默认0=不启用（基准版行为完全不变）。长历史验证: 前10日涨幅是双策略唯一显著
+        # 负向因子(RPS r=-0.135/动量 r=-0.209), 与高开过滤互补; 高开版设为15.0。
+        self.run10_limit = float(run10_limit or 0)
+        self._dm = dm
+        self.run10_blocked = []  # 被拦截信号明细，供看板展示
+
+    def _runup10(self, code, date):
+        """前10日涨幅 = 当日收盘/10交易日前收盘-1（百分数），口径同隔离试算 mom_runup。"""
+        if self._dm is None:
+            return None
+        b1 = self._dm.bar(code, date)
+        b0 = self._dm.bar_at_offset(code, date, 10)
+        if not b0 or not b1 or not b0.get('c') or not b1.get('c') or b0['c'] <= 0:
+            return None
+        return (b1['c'] / b0['c'] - 1) * 100
 
     def check_exits(self, code, date, dm, ie, position, rank_map):
         """检查持仓股票ETF的平仓条件。返回 (触发?, 触发原因列表)。
@@ -85,5 +101,14 @@ class SignalEngine:
                     if self.pf.action == 'stay_cash':
                         return None, None
                     continue
+            # 前10日涨幅拦截：选中候选若已透支（run10>阈值），整条买入信号作废、
+            # 保持空仓（A节奏不动：下一交易日收盘会重新找新信号，不顺延下一名、不当天回买）。
+            if self.run10_limit > 0:
+                r10 = self._runup10(code, date)
+                if r10 is not None and r10 > self.run10_limit:
+                    self.run10_blocked.append({'date': date, 'code': code,
+                                               'run10': round(r10, 2),
+                                               'threshold': self.run10_limit})
+                    return None, None
             return code, ind
         return None, None
