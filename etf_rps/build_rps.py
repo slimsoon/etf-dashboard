@@ -17,6 +17,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, 'data')
 CODES_JSON = os.path.join(DATA, 'codes.json')
 KLINE_CACHE = os.path.join(DATA, 'kline_cache.json')
+INDEX_CACHE = os.path.join(DATA, 'index_curves_cache.json')  # 指数对比曲线缓存：抓失败时兜底, 避免前端指数对比消失
 HISTORY_JSON = os.path.join(DATA, 'history.json')
 RPS_HIST_JSON = os.path.join(DATA, 'rps_history.json')
 OUTPUT = os.path.join(BASE, 'etf_rps_dashboard.html')
@@ -128,6 +129,21 @@ def fetch_index_curves(limit=1200):
                 print(f'[index] {name}: {len(curve)} 日, {min(curve)} ~ {max(curve)}')
         except Exception as e:
             print(f'[warn] 指数 {name} 抓取失败: {str(e)[:60]}')
+    # 兜底：任一指数抓失败就用上次缓存补齐，避免偶发网络抖动导致前端"指数对比"整块消失
+    try:
+        cache = json.load(open(INDEX_CACHE, encoding='utf-8')) if os.path.exists(INDEX_CACHE) else {}
+        for name in INDEX_SYMBOLS:
+            if not out.get(name) and cache.get(name):
+                out[name] = cache[name]
+                print(f'[index] {name}: 网络失败, 用缓存 {len(cache[name])} 日兜底')
+    except Exception as e:
+        print(f'[warn] 指数缓存读取失败: {str(e)[:60]}')
+    # 抓到(或兜底到)数据则刷新缓存
+    if out:
+        try:
+            json.dump(out, open(INDEX_CACHE, 'w', encoding='utf-8'), ensure_ascii=False)
+        except Exception as e:
+            print(f'[warn] 指数缓存写入失败: {str(e)[:60]}')
     return out
 
 def load_klines(codes, force=False):
