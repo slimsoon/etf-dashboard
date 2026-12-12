@@ -175,6 +175,28 @@ tr:hover td{background:#fafafa}
 .mdoc-body table{margin:8px 0;font-size:11px}
 .mdoc-body th,.mdoc-body td{padding:5px 7px;vertical-align:top;white-space:normal}
 .mdoc-body .warn{background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:7px 9px;margin:8px 0;color:#92400e}
+.use-card{background:linear-gradient(135deg,#fff,#f8fafc);border:1px solid var(--line);border-left:4px solid var(--blue)}
+.use-card>h2{color:var(--blue)}
+.use-takeaway{background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 13px;font-size:12px;line-height:1.8;color:var(--muted);margin-bottom:6px}
+.use-takeaway b{color:var(--ink)}
+.use-takeaway .pick{color:var(--blue);font-weight:800}
+.use-tab{display:inline-block;font-size:11px;font-weight:800;color:#fff;background:var(--blue);border-radius:5px;padding:1px 7px;margin-right:5px}
+.use-tab.bear{background:var(--green)}.use-tab.shock{background:var(--gold)}
+.use-detail{margin-top:8px;border:1px solid var(--line);border-radius:8px;background:#fafafa;font-size:12px}
+.use-detail summary{cursor:pointer;padding:9px 11px;font-weight:700;color:var(--blue);list-style:none;line-height:1.5}
+.use-detail summary::-webkit-details-marker{display:none}
+.use-detail summary::before{content:'▸ ';color:var(--blue)}
+.use-detail[open] summary::before{content:'▾ '}
+.use-body{padding:0 12px 12px;line-height:1.75;color:var(--muted)}
+.use-body b{color:var(--ink)}
+.use-body p{margin:8px 0}
+.use-body table{width:100%;border-collapse:collapse;margin:8px 0;font-size:11px}
+.use-body th,.use-body td{border:1px solid var(--line);padding:5px 7px;text-align:right;white-space:normal}
+.use-body th:first-child,.use-body td:first-child{text-align:left}
+.use-body th{background:#f4f4f5;font-weight:700;color:var(--ink)}
+.use-body .warn{background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:7px 9px;margin:8px 0;color:#92400e}
+.use-body ol{margin:6px 0;padding-left:20px}
+.use-body li{margin:5px 0}
 .safe-detail{margin-top:14px;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:#f8fafc}
 .safe-detail summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--blue);list-style:none}
 .safe-detail summary::-webkit-details-marker{display:none}
@@ -308,6 +330,53 @@ tr:hover td{background:#fafafa}
 </div>
 <div class="main-tabs" id="mainTabs"><button data-pane="daily" class="on">每日观察</button><button data-pane="strategy">RPS轮动</button><button data-pane="momentum">动量轮动</button></div>
 <div class="tabpane on" id="pane-daily">
+<div class="panel use-card" id="sec-usage">
+<h2>策略适用性说明卡 · 什么行情用哪档 <span style="font-size:11px;color:var(--muted);font-weight:400">113池 / 无费逐日复利同源回测 · 隔离研究结论，非实盘承诺 · 点开看数据</span></h2>
+<div class="use-takeaway">
+<b>一句话结论</b>：<span class="pick">牛市</span>→RPS 基准+拦截（中位 +82.4%，碾压动量两版）｜<span class="pick">震荡市</span>→动量高开+拦截（四档唯一正收益、两年全胜；RPS 两版都亏）｜<span class="pick">熊市</span>→RPS 两版（2018/2026 大赚）。<b>防极端大跌</b>用 RPS 高开+拦截（创业板 −47.4% 那段唯一正收益 +8.65%）；<b>抓极端反弹</b>用动量高开+拦截（上涨段胜率 100%）。分水岭在"策略之间"而非"版本之间"，最稳做法与现役配置一致：<b>RPS 主用基准+拦截、动量主用高开+拦截</b>，不建议按市态频繁切换。
+</div>
+<details class="use-detail"><summary>① 分市态适用（牛 / 熊 / 震荡）· 三态中位数年收益表与结论</summary>
+<div class="use-body">
+<p>尺子＝沪深300年度涨跌（牛 &gt;+15% / 熊 &lt;−10% / 其余震荡）：牛 3 年（19/20/25）、熊 4 年（18/22/23/26）、震荡 2 年（21/24）。下表为<b>中位数年收益</b>（括注算术均值，%）。</p>
+<table><thead><tr><th>市况</th><th>动量基准</th><th>动量高开+拦截</th><th>RPS 基准+拦截</th><th>RPS 高开+拦截</th></tr></thead><tbody>
+<tr><td><span class="use-tab">牛 3年</span></td><td>+23.3（+44.6）</td><td>+27.0（+67.5）</td><td class="up">+82.4（+84.2）</td><td>+61.2（+56.6）</td></tr>
+<tr><td><span class="use-tab bear">熊 4年</span></td><td>+2.6（+4.3）</td><td>+6.4（+11.1）</td><td>+15.9（+46.8）</td><td class="up">+16.2（+76.8）</td></tr>
+<tr><td><span class="use-tab shock">震荡 2年</span></td><td>−0.8（−0.8）</td><td class="up">+37.4（+37.4，两年全胜）</td><td class="down">−12.5（−12.5）</td><td class="down">−10.1（−10.1）</td></tr>
+<tr><td><b>全样本累计</b></td><td class="down">+206.7（垫底）</td><td>+923.7</td><td class="up">+1287.8</td><td>+1225.8</td></tr>
+</tbody></table>
+<ol>
+<li><b>牛市→RPS 基准+拦截</b>：中位 +82.4% 碾压动量两版（20–27%）；牛市高开会误杀强势启动，剔 2025 后牛市中位基准 +62.9% &gt; 高开 +54.4%。</li>
+<li><b>震荡→动量高开+拦截</b>：四档唯一正收益、两年全胜（+42.6/+32.1）；RPS 两版整体失效别用。</li>
+<li><b>熊市→RPS 两版</b>：2018/2026 大赚，两版差别很小，动量偏弱。</li>
+<li><b>版本本质</b>：高开+拦截＝"防御 + 震荡增强"，震荡必配、熊市略优、牛市略吃亏，并非只适合熊市；动量基准版没有任何市态占优，最该淘汰。</li>
+</ol>
+<div class="warn">局限：牛仅 3 年、震荡仅 2 年；2026 标"熊"但 RPS 赚 170%~293%（结构性行情，指数熊≠个股熊）。宽基年度涨跌刻画轮动策略有局限，以上为方向性结论、非铁律。</div>
+</div></details>
+<details class="use-detail"><summary>② 极端涨跌区间（20/60/120 日滚动窗口，45 段）· 暴跌段表现与统计</summary>
+<div class="use-body">
+<p>2015 起 2902 交易日、与分市态同源。尺子＝创业板ETF(159915) 与 沪深300ETF(510300)；剔除 2015 年（动量引擎预热期空仓、非主动避险）。</p>
+<p><b>点名暴跌段 2026-06-26～11-26</b>（创业板 −47.4%）：</p>
+<table><thead><tr><th>策略</th><th>区间收益</th><th>区间回撤</th><th>超额</th></tr></thead><tbody>
+<tr><td>动量基准</td><td class="down">−21.31%</td><td class="down">−34.54%</td><td>+26.1pp</td></tr>
+<tr><td>动量高开+拦截</td><td class="down">−19.96%</td><td class="down">−33.41%</td><td>+27.4pp</td></tr>
+<tr><td>RPS 基准+拦截</td><td class="down">−15.49%</td><td class="down">−34.71%</td><td>+31.9pp</td></tr>
+<tr><td><b>RPS 高开+拦截</b></td><td class="up">+8.65%</td><td class="down">−18.97%</td><td>+56.1pp</td></tr>
+</tbody></table>
+<p>指数 −47.4% 暴跌里，<b>只有 RPS 高开+拦截正收益</b>，回撤只有其他三档一半。</p>
+<p><b>历史极端区间统计</b>（剔 2015；下跌 14 段 / 上涨 17 段）：</p>
+<table><thead><tr><th>场景</th><th>动量基准</th><th>动量高开+拦截</th><th>RPS 基准+拦截</th><th>RPS 高开+拦截</th></tr></thead><tbody>
+<tr><td>极端下跌 胜率/均值/最差</td><td>7.1% / −6.98% / −21.2%</td><td>14.3% / −6.05% / −21.2%</td><td>42.9% / +0.82% / −20.5%</td><td class="up">42.9% / +4.47% / −13.7%</td></tr>
+<tr><td>极端上涨 胜率/均值</td><td>94.1% / +37.6%</td><td class="up">100% / +42.2%</td><td>76.5% / +45.8%</td><td>76.5% / +44.8%</td></tr>
+</tbody></table>
+<ol>
+<li><b>防极端大跌→RPS 高开+拦截</b>：跌市均值 +4.47%、最差仅 −13.7%、回撤最浅；高开拦截对 RPS 在跌市明确加分（+0.82%→+4.47%）。</li>
+<li><b>抓极端反弹→动量高开+拦截</b>：上涨段胜率 100%、均值 +42.2%，V 型暴力反弹里动量吃到、RPS 踏空。</li>
+<li><b>动量基准版两头都不占优</b>：跌市 −6.98%/胜率 7%，涨市均值不如高开拦截——最该淘汰，与分市态结论一致。</li>
+<li>高开+拦截在两种极端场景都 ≥ 对应基准，印证防追高是全天候增强，不是只在熊市有用。</li>
+</ol>
+<div class="warn">局限：RPS 上涨均值被 2025-11～2026-05 单段 +221% 撑高（结构性行情），"抓反弹看动量"应看胜率而非均值；2015 年动量空仓是预热期非主动避险，统计已剔除。</div>
+</div></details>
+</div>
 <div class="panel" id="sec-decision"><h2>今日决策</h2><div id="decision"></div></div>
 <div class="panel" id="sec-alerts"><h2>短线异动预警</h2><div class="alert-grid" id="alerts"></div></div>
 <div class="panel" id="sec-rank">
@@ -538,7 +607,7 @@ async function refreshLive(){
   const nav=document.getElementById('sidenav'),btn=document.getElementById('snBtn'),list=document.getElementById('snList');
   if(!nav||!btn||!list)return;
   const GROUPS={
-    daily:[['sec-hero','顶部总览'],['sec-decision','今日决策'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档']],
+    daily:[['sec-hero','顶部总览'],['sec-usage','策略适用性说明卡'],['sec-decision','今日决策'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档']],
     strategy:[['sec-strategy-live','买卖信号实时判定'],['sec-buy','买入信号'],['sec-replay','RPS轮动回测']],
     momentum:[['sec-mom-live','买卖信号实时判定'],['sec-mom-perf','回测绩效总览'],['sec-mom-curves','净值曲线'],['sec-mom-trades','交易明细'],['sec-mom-ranking','每日排名快照'],['sec-mom-disclosure','数据口径与风险提示']]
   };
