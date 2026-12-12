@@ -587,22 +587,29 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                and snapshots[-1]['rps'].get(c, {}).get('60', 0) > 80]
     buyable_candidates = [_cand_entry(c, s, i) for i, (c, s) in enumerate(buyable[:5], 1)]
 
-    # 昨日趋势分榜首(全池第1)今日去向: 供看板"明日候选"面板标记掉队/蝉联
-    # 用 trend[-2] 全池排序取昨日榜首, 再到 trend[-1] 全池查今日名次(跌出前6也能拿到)
+    # 昨日"真正可下单候选"榜首今日去向: 供看板"明日候选"面板标记掉队/蝉联
+    # 口径=满足买入条件(RPS20>95 且 RPS60>80)的候选里趋势分第一, 与 buyableCandidates 一致;
+    # 不是全池趋势分第一(那可能 RPS60 不足、根本不能买)。今日名次也只在可下单榜里查,
+    # 若今日不再满足条件(掉队)则 curRank=None -> status=out。
+    def _buyable_at(i):
+        r = snapshots[i]['rps']
+        order = sorted(trend[i].items(), key=lambda kv: kv[1], reverse=True)
+        return [(c, s) for c, s in order
+                if r.get(c, {}).get('20', 0) > 95 and r.get(c, {}).get('60', 0) > 80]
     prev_top1 = None
     if len(trend) >= 2:
-        prev_order = sorted(trend[-2].items(), key=lambda kv: kv[1], reverse=True)
-        cur_order = sorted(trend[-1].items(), key=lambda kv: kv[1], reverse=True)
-        if prev_order:
-            pc = prev_order[0][0]
-            cur_rank = next((i for i, (cc, _) in enumerate(cur_order, 1) if cc == pc), None)
+        bl_prev = _buyable_at(-2)
+        bl_cur = _buyable_at(-1)
+        if bl_prev:
+            pc, ps = bl_prev[0]
+            cur_rank = next((i for i, (cc, _) in enumerate(bl_cur, 1) if cc == pc), None)
             cur_score = trend[-1].get(pc)
             prev_top1 = {
                 'code': pc, 'name': names.get(pc, pc),
                 'prevDate': snapshots[-2]['date'] if len(snapshots) >= 2 else '',
                 'curDate': snapshots[-1]['date'] if snapshots else '',
-                'prevScore': round(prev_order[0][1], 1),
-                'curRank': cur_rank,                       # 今日全池趋势分名次, None=已无数据
+                'prevScore': round(ps, 1),
+                'curRank': cur_rank,                       # 今日可下单榜名次, None=已不满足/掉队
                 'curScore': round(cur_score, 1) if cur_score is not None else None,
                 'status': ('out' if cur_rank is None else
                            'hold' if cur_rank == 1 else 'dropped'),

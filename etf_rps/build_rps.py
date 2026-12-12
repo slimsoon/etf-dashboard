@@ -848,6 +848,28 @@ def load_momentum_results(names=None):
                                           'm1': row[4]})
             if len(out['candidates']) >= 5:
                 break
+    # 昨日"真正可下单候选"(abs_ok=1)榜首今日去向: 供看板标记掉队/蝉联
+    # ranking 已是每日Top10(含abs_ok), 取倒数第二日 abs_ok=1 里 rank 最小的做昨日榜首,
+    # 再到今日 abs_ok=1 列表里查名次(不再满足=掉队)。纯展示层, 不改回测。
+    out['prevTop1'] = None
+    rk_dates = sorted(out['ranking'])
+    if len(rk_dates) >= 2:
+        pd, cd = rk_dates[-2], rk_dates[-1]
+        buy_prev = sorted([x for x in out['ranking'][pd] if x[5]], key=lambda x: x[0])
+        buy_cur = sorted([x for x in out['ranking'][cd] if x[5]], key=lambda x: x[0])
+        if buy_prev:
+            pc, pr, psc = buy_prev[0][1], buy_prev[0][0], buy_prev[0][3]
+            cur_rank = next((i for i, x in enumerate(buy_cur, 1) if x[1] == pc), None)
+            cur_score = next((x[3] for x in out['ranking'][cd] if x[1] == pc), None)
+            out['prevTop1'] = {
+                'code': pc, 'name': names.get(pc, pc),
+                'prevDate': pd, 'curDate': cd,
+                'prevScore': round(psc, 1), 'prevRank': pr,
+                'curRank': cur_rank,
+                'curScore': round(cur_score, 1) if cur_score is not None else None,
+                'status': ('out' if cur_rank is None else
+                           'hold' if cur_rank == 1 else 'dropped'),
+            }
     # 三张图 base64
     for key, fn in [('equity', 'equity_curve.png'),
                     ('drawdown', 'drawdown_curve.png'),
@@ -1319,6 +1341,21 @@ function leadMark(B){
     `<span title="${ldTitle}" style="cursor:help;border:1px solid var(--border);border-radius:999px;padding:2px 8px">霸榜 <b>${ld}</b> 天 <span style="opacity:.6">ⓘ</span></span>`+
     `<span title="${ruTitle}" style="cursor:help;border:1px solid var(--border);border-radius:999px;padding:2px 8px">前10日涨幅 <b>${ru==null?'—':(ru>0?'+':'')+fmt2(ru)+'%'}</b> <span style="opacity:.6">ⓘ</span></span>`+
     `</span>`;
+}
+// 昨日可下单榜首标记条: RPS/动量共用。P1={code,name,prevDate,curDate,prevScore,curRank,curScore,status}
+function prevTop1Mark(P1){
+  if(!P1||!P1.code)return '';
+  const p1st = P1.status==='hold'
+    ? `<b class="up">蝉联榜1</b>`
+    : P1.status==='dropped'
+    ? `<b class="down">掉至第 ${P1.curRank} 名</b>`
+    : P1.status==='out'
+    ? `<b style="color:var(--muted)">已掉队（今日不满足可下单）</b>`
+    : `<b style="color:var(--muted)">今日第 ${P1.curRank==null?'—':P1.curRank} 名</b>`;
+  const p1Tip='昨日"真正可下单候选"里趋势分/评分第 1 的 ETF（RPS=过 RPS20/60 门槛、动量=绝对动量通过），今日名次变化——用来观察可下单龙头是蝉联还是掉队；仅作人工提示，不参与任何买入/卖出判定，也不代表买入资格。';
+  return `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;margin:8px 0;font-size:12px" title="${p1Tip}">`+
+    `<b style="color:var(--gold)">昨日可下单榜1</b> ${P1.code} ${P1.name} <span style="color:var(--muted)">(${P1.prevDate})</span> → 今日 ${p1st}`+
+    ` <span style="color:var(--muted)">· ${P1.prevRank!=null?'榜内第'+P1.prevRank+' → ':'评分/趋势分 '}${P1.curRank!=null?'第'+P1.curRank+'名':'—'} · ${fmt(P1.prevScore)} → ${P1.curScore==null?'—':fmt(P1.curScore)}</span></div>`;
 }
 // ===== 通用指数对比组件（RPS轮动/动量轮动两条曲线共用） =====
 const INDEX_COLORS={'沪深300':'#7c3aed','上证50':'#0891b2','创业板指':'#db2777','中证500':'#ea580c','科创50':'#059669'};
@@ -1797,22 +1834,8 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   };
   const tableBuy=(rows)=>`<table><thead><tr><th>#</th><th>代码</th><th>名称</th><th>趋势分</th><th>RPS20</th><th>RPS60</th><th>状态</th></tr></thead><tbody>${rows.map(rowBuy).join('')}</tbody></table>`;
   const top=cs[0];
-  // 昨日榜首标记: 昨日趋势分全池第1今日去向(蝉联/掉队/跌出)。仅人工提示, 不参与买卖判定。
-  const P1=R.prevTop1||null;
-  let prev1Block='';
-  if(P1&&P1.code){
-    const p1st = P1.status==='hold'
-      ? `<b class="up">蝉联榜1</b>`
-      : P1.status==='dropped'
-      ? `<b class="down">掉至第 ${P1.curRank} 名</b>`
-      : P1.status==='out'
-      ? `<b style="color:var(--muted)">已跌出全池榜</b>`
-      : `<b style="color:var(--muted)">今日第 ${P1.curRank==null?'—':P1.curRank} 名</b>`;
-    const p1Tip='昨日趋势分全池第 1 的 ETF，今日名次变化——用来观察动量龙头是蝉联还是掉队；仅作人工提示，不参与任何买入/卖出判定，也不代表买入资格。';
-    prev1Block=`<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;margin:8px 0;font-size:12px" title="${p1Tip}">`+
-      `<b style="color:var(--gold)">昨日榜1</b> ${P1.code} ${P1.name} <span style="color:var(--muted)">(${P1.prevDate})</span> → 今日 ${p1st}`+
-      ` <span style="color:var(--muted)">· 趋势分 ${fmt(P1.prevScore)} → ${P1.curScore==null?'—':fmt(P1.curScore)}</span></div>`;
-  }
+  // 昨日可下单榜首标记(蝉联/掉队/跌出)。仅人工提示, 不参与买卖判定。
+  const prev1Block=prevTop1Mark(R.prevTop1);
   const warn=top&&!top.buyOk?`<div class="sig-note"><b>注意</b>：${top.name}（${top.code}）趋势分 ${fmt(top.score)} 为全池最高，但 RPS60=${fmt(top.r60)} ≤ 80，<b>不满足买入条件</b>，只作动量参考，不能据此调仓。真正符合买入条件的候选见下表。</div>`:'';
   el.innerHTML+=`<div class="cand-box"><h3>明日候选 <span style="font-size:11px;color:var(--muted);font-weight:400">${R.candidateDate||''} 收盘截面 · 括号内为昨日趋势分排名</span></h3>`+
     prev1Block+
@@ -2261,6 +2284,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const ML=(M.liveSignals&&M.liveSignals.buy)||{};
     statusHtml+=`<div class="bsig-top" style="margin-top:14px"><span class="bsig-badge safe">明日候选</span>`+
       `<b style="font-size:14px">绝对动量通过 · Top5</b><span style="font-size:11px;color:var(--muted);font-weight:400"> · 榜首带霸榜天数与前10日涨幅</span></div>`+
+      prevTop1Mark(M.prevTop1)+
       `<div class="bsig-grid">`+
         CAND.map((c,i)=>`<div class="bsig-kv"><div class="k">#${c.rank}</div><div class="v" style="font-size:13px">${c.name||c.code} <span class="code">${c.code}</span> <span class="up">${fmt(c.score)}</span>${i===0&&ML.code===c.code?leadMark(ML):''}</div></div>`).join('')+
       `</div>`;
