@@ -326,10 +326,10 @@ tr:hover td{background:#fafafa}
 <tr><td>代码 ↑↓</td><td>↑n＝比上一交易日上升 n 名，↓n＝下降 n 名，–＝不变</td><td>排名上升且强势天数增加＝动能改善</td></tr>
 <tr><td>名称 / 主题</td><td>行情源简称；主题按名称关键词归类，不是申万行业分类</td><td>同主题多只时优先成交额大的，回避流动性差的品种</td></tr>
 <tr><td>RPS3 / 5 / 10 / 20 / 50 / 60 / 120 / 250</td><td>近 n 个交易日涨幅在池内的百分位（0–100），100＝最强，90≈前 10%</td><td>短周期看启动速度，长周期看趋势厚度；RPS 是相对强弱，普跌行情里也可能出现高分</td></tr>
-<tr><td>强势天数</td><td>连续 RPS20≥90 的交易日数（含当日）</td><td>≥4 天进入「启动期」；1–3 天只算观察，不足以确认</td></tr>
-<tr><td>信号</td><td>建仓 / 观察 / 回避，由「阶段」映射而来</td><td>「建仓」≠立刻下单，实际下单要看RPS轮动的买入信号</td></tr>
-<tr><td>阶段</td><td>下跌趋势（RPS20&lt;20）、启动期（强势≥4天）、分歧期（前20但排名回落）、观察期（首次进前20或强势不足）、退潮期（跌出前20）</td><td>优先启动期 / 观察期，回避下跌趋势与退潮期</td></tr>
-<tr><td>趋势分</td><td>八周期 RPS 之和 + 强势天数×6 + 连续前10天数×4</td><td>强度榜内排序用；分数高说明多周期都强且持续，不代表回测收益</td></tr>
+<tr><td>强势天数</td><td><b>按当前所选周期动态计算</b>：连续 N 个交易日「该周期 RPS ≥ 90」（含当日）。切换顶部 RPS3 / RPS5 / … 标签时会按对应周期重新数，所以同一只 ETF 在不同周期下天数会变（如旅游ETF富国 RPS3=4 天、RPS5=3 天：RPS3 看近3日、反应更快更早站上90，RPS5 窗口更长、更早的弱势日会打断连续）。它衡量的是「相对强度持续了多久」，不是绝对涨幅</td><td>短周期天数多＝近期爆发快；长周期天数多＝趋势更扎实；两者都≥3 天＝短中期共振。≥3 天进入「启动期」，1–2 天只算观察</td></tr>
+<tr><td>信号</td><td>持有 / 建仓 / 观察 / 回避，由「阶段」映射而来</td><td>「建仓」≠立刻下单，实际下单要看RPS轮动的买入信号</td></tr>
+<tr><td>阶段</td><td><b>按当前所选周期判定</b>：下跌趋势（当前周期 RPS&lt;60）、启动期（当前周期 RPS≥90 且强势≥3天）、观察期（当前周期 RPS≥80 但强势不足）、分歧期（RPS 60–80 且排名前20）、退潮期（跌出前20 且 RPS≥60）、主升浪（当前周期 RPS≥90 且强势≥10天）</td><td>优先启动期 / 观察期，回避下跌趋势与退潮期</td></tr>
+<tr><td>趋势分</td><td>八周期 RPS 之和 + 强势天数×6 + 连续前10天数×4（此列固定按 RPS20 口径，不随所选周期变）</td><td>强度榜内排序用；分数高说明多周期都强且持续，不代表回测收益</td></tr>
 </tbody></table>
 <p><b>本页其他指标</b>：<br>
 • <b>短线异动预警</b>：潜伏＝RPS5≥85 且 RPS10≥70 但 RPS20&lt;60（早于趋势形成）；确认＝RPS3≥90、RPS5≥85、RPS10≥80（多周期共振）。5日/10日＝实际涨幅，评分＝上面的强度榜趋势分，下方进度条＝RPS5 强度（满格 100）。<br>
@@ -741,7 +741,7 @@ function renderTable(){
   document.getElementById('rankIntro').innerHTML=intro;
   document.getElementById('rankTable').innerHTML=
     `<colgroup><col class="rank-col"><col class="code-col"><col class="name-col"><col class="rps-col"><col class="live-col"><col class="streak-col"><col class="signal-col"><col class="phase-col"><col class="score-col"></colgroup>`+
-    `<thead><tr><th>#</th><th class="left">代码</th><th class="left">名称</th><th>${LABELS[p]}</th><th><span class="head-tip">实时<span class="tip-box">点击顶部「刷新实时行情」后，显示盘中现价与涨跌幅（红涨绿跌）。仅为参考快照，不参与 RPS / 排名 / 信号计算，一切判定以收盘为准。</span></span></th><th><span class="head-tip">强势天数<span class="tip-box">连续多少个交易日当前所选 RPS ≥ 90，用来判断趋势是否稳定。</span></span></th><th><span class="head-tip">信号<span class="tip-box">持有＝强势≥10天且当前RPS≥90；建仓＝强势≥3天且当前RPS≥90；观察＝当前RPS≥80但连续性不足；回避＝跌出前20、排名靠后或当前RPS&lt;60。</span></span></th><th><span class="head-tip">阶段<span class="tip-box">主升浪＝当前RPS≥90且强势≥10天；启动期＝强势≥3天且当前RPS≥90；分歧期＝跌出前10但仍在前20；退潮期＝跌出前20；下跌趋势＝当前RPS&lt;60。</span></span></th><th>趋势分</th></tr></thead><tbody>`+
+    `<thead><tr><th>#</th><th class="left">代码</th><th class="left">名称</th><th>${LABELS[p]}</th><th><span class="head-tip">实时<span class="tip-box">点击顶部「刷新实时行情」后，显示盘中现价与涨跌幅（红涨绿跌）。仅为参考快照，不参与 RPS / 排名 / 信号计算，一切判定以收盘为准。</span></span></th><th><span class="head-tip">强势天数<span class="tip-box">按「当前所选周期」统计：连续多少个交易日该周期 RPS ≥ 90（含当日），衡量相对强度持续了多久。<b>切换顶部 RPS3 / RPS5 等标签会按对应周期重新数</b>：短周期（RPS3）窗口短、反应更快，往往更早站上90，所以同一只ETF在RPS3下的天数常比RPS5多，属正常现象（例：旅游ETF富国 RPS3=4天、RPS5=3天）。</span></span></th><th><span class="head-tip">信号<span class="tip-box">持有＝强势≥10天且当前周期RPS≥90；建仓＝强势≥3天且当前周期RPS≥90；观察＝当前周期RPS≥80但连续性不足；回避＝跌出前20、排名靠后或当前周期RPS&lt;60。</span></span></th><th><span class="head-tip">阶段<span class="tip-box">按当前所选周期判定：主升浪＝当前周期RPS≥90且强势≥10天；启动期＝当前周期RPS≥90且强势≥3天；观察期＝当前周期RPS≥80但强势不足；分歧期＝RPS 60–80且排名前20；退潮期＝跌出前20且RPS≥60；下跌趋势＝当前周期RPS&lt;60。</span></span></th><th>趋势分</th></tr></thead><tbody>`+
     list.map((r,i)=>`<tr class="${resCls(r.res)}"><td>${i+1}</td><td class="left code">${r.code}</td>`+
       `<td class="left"><div class="rank-name"><div class="rank-name-text">${r.name}<span class="rank-name-sub">${r.theme} · 全池第${r.curRank}名 ${moveHtml(r.move,r.code)}</span></div></div></td>`+
       `<td class="up">${fmt(r.rps)}</td>`+
@@ -750,7 +750,7 @@ function renderTable(){
       `<td><span class="sig-badge ${r.sig}">${r.sig}</span></td>`+
       `<td class="phase-txt phase-${r.phase}">${r.phase}</td>`+
       `<td class="score-text">${fmt(r.trendScore)}</td></tr>`).join('')+'</tbody>';
-  document.getElementById('rankNote').innerHTML=`共振底色：<span style="background:#fff2f5;padding:1px 6px;border-radius:4px">红=强(≥3周期≥90)</span> <span style="background:#fff9e9;padding:1px 6px;border-radius:4px">淡黄=中(2周期)</span> <span style="background:#eef5ff;padding:1px 6px;border-radius:4px">淡蓝=轻(1周期)</span> · 强势天数/排名/信号/阶段随所选周期动态重算 · 趋势分沿用强度榜八周期算法（与RPS轮动下单分数口径不同）`;
+  document.getElementById('rankNote').innerHTML=`共振底色：<span style="background:#fff2f5;padding:1px 6px;border-radius:4px">红=强(≥3周期≥90)</span> <span style="background:#fff9e9;padding:1px 6px;border-radius:4px">淡黄=中(2周期)</span> <span style="background:#eef5ff;padding:1px 6px;border-radius:4px">淡蓝=轻(1周期)</span> · <b>强势天数/排名/信号/阶段随所选周期动态重算</b>：切换 RPS 周期会按该周期重新数连续≥90天数（短周期反应更快、天数可能更长），不要跨周期直接比大小 · 趋势分固定按 RPS20 口径、不随周期变（且与RPS轮动下单分数口径不同）`;
 }
 renderTable();
 
