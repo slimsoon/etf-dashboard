@@ -1797,8 +1797,25 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   };
   const tableBuy=(rows)=>`<table><thead><tr><th>#</th><th>代码</th><th>名称</th><th>趋势分</th><th>RPS20</th><th>RPS60</th><th>状态</th></tr></thead><tbody>${rows.map(rowBuy).join('')}</tbody></table>`;
   const top=cs[0];
+  // 昨日榜首标记: 昨日趋势分全池第1今日去向(蝉联/掉队/跌出)。仅人工提示, 不参与买卖判定。
+  const P1=R.prevTop1||null;
+  let prev1Block='';
+  if(P1&&P1.code){
+    const p1st = P1.status==='hold'
+      ? `<b class="up">蝉联榜1</b>`
+      : P1.status==='dropped'
+      ? `<b class="down">掉至第 ${P1.curRank} 名</b>`
+      : P1.status==='out'
+      ? `<b style="color:var(--muted)">已跌出全池榜</b>`
+      : `<b style="color:var(--muted)">今日第 ${P1.curRank==null?'—':P1.curRank} 名</b>`;
+    const p1Tip='昨日趋势分全池第 1 的 ETF，今日名次变化——用来观察动量龙头是蝉联还是掉队；仅作人工提示，不参与任何买入/卖出判定，也不代表买入资格。';
+    prev1Block=`<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;margin:8px 0;font-size:12px" title="${p1Tip}">`+
+      `<b style="color:var(--gold)">昨日榜1</b> ${P1.code} ${P1.name} <span style="color:var(--muted)">(${P1.prevDate})</span> → 今日 ${p1st}`+
+      ` <span style="color:var(--muted)">· 趋势分 ${fmt(P1.prevScore)} → ${P1.curScore==null?'—':fmt(P1.curScore)}</span></div>`;
+  }
   const warn=top&&!top.buyOk?`<div class="sig-note"><b>注意</b>：${top.name}（${top.code}）趋势分 ${fmt(top.score)} 为全池最高，但 RPS60=${fmt(top.r60)} ≤ 80，<b>不满足买入条件</b>，只作动量参考，不能据此调仓。真正符合买入条件的候选见下表。</div>`:'';
   el.innerHTML+=`<div class="cand-box"><h3>明日候选 <span style="font-size:11px;color:var(--muted);font-weight:400">${R.candidateDate||''} 收盘截面 · 括号内为昨日趋势分排名</span></h3>`+
+    prev1Block+
     `<div class="note" style="margin-top:0"><b>两张表别混</b>：<br>① <b>趋势分榜</b>＝纯动量排名（短期强 + 连续强势天数），<b>排名 ≠ 买入资格</b>，不做晋级预判。<br>② <b>可下单候选</b>＝满足全部买入条件（RPS20&gt;95、RPS60&gt;80、连续 3 日进 RPS20 前 5），按趋势分排序，才是真正能调仓的标的。括号里的「昨8/昨9」是昨日趋势分排名，仅作参考。<br><b>此表趋势分＝${R.candidateDate||''} 当前截面实时值</b>，与上方持仓卡「信号日趋势分」是同一公式、但<b>日期不同不可直接比较</b>——强势天数衰减，分数会随时间回落。</div>`+
     warn+(cs.length?table(cs):'')+
     (bs.length?`<div style="font-size:12px;color:var(--muted);margin-top:10px"><b>真正可下单候选</b>（满足全部买入条件，按趋势分排序；榜首带霸榜天数与前10日涨幅）</div>`+tableBuy(bs):'<div class="note">今日无满足全部买入条件的候选。</div>')+

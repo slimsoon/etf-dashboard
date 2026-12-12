@@ -587,6 +587,27 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                and snapshots[-1]['rps'].get(c, {}).get('60', 0) > 80]
     buyable_candidates = [_cand_entry(c, s, i) for i, (c, s) in enumerate(buyable[:5], 1)]
 
+    # 昨日趋势分榜首(全池第1)今日去向: 供看板"明日候选"面板标记掉队/蝉联
+    # 用 trend[-2] 全池排序取昨日榜首, 再到 trend[-1] 全池查今日名次(跌出前6也能拿到)
+    prev_top1 = None
+    if len(trend) >= 2:
+        prev_order = sorted(trend[-2].items(), key=lambda kv: kv[1], reverse=True)
+        cur_order = sorted(trend[-1].items(), key=lambda kv: kv[1], reverse=True)
+        if prev_order:
+            pc = prev_order[0][0]
+            cur_rank = next((i for i, (cc, _) in enumerate(cur_order, 1) if cc == pc), None)
+            cur_score = trend[-1].get(pc)
+            prev_top1 = {
+                'code': pc, 'name': names.get(pc, pc),
+                'prevDate': snapshots[-2]['date'] if len(snapshots) >= 2 else '',
+                'curDate': snapshots[-1]['date'] if snapshots else '',
+                'prevScore': round(prev_order[0][1], 1),
+                'curRank': cur_rank,                       # 今日全池趋势分名次, None=已无数据
+                'curScore': round(cur_score, 1) if cur_score is not None else None,
+                'status': ('out' if cur_rank is None else
+                           'hold' if cur_rank == 1 else 'dropped'),
+            }
+
     result = {
         'cumulative': cumulative, 'equity': round(equity, 3),
         'maxDrawdown': calc_mdd('eq'),
@@ -601,6 +622,7 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
         'pending': pending_out,
         'candidates': candidates,
         'buyableCandidates': buyable_candidates,
+        'prevTop1': prev_top1,
         'candidateDate': snapshots[-1]['date'] if snapshots else '',
         'inCash': holding is None,
         'lastDate': snapshots[-1]['date'] if snapshots else '',
