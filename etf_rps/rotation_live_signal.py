@@ -46,7 +46,8 @@ def _lead_days_and_runup(snaps, codes, top5, trend, target):
     """给截面第一补两个追高观察指标（只读，不改判定）：
     leadDays = 连续多少个交易日它是「合格候选里趋势分第一」（与切换选股同口径：
                RPS20>95、RPS60>80、连续3日进前5、溢价>5%剔除后顺延）；
-    runup20  = 入场前涨幅 = 末日收盘 / 20个交易日前收盘 − 1（固定20日窗口，与连榜天数无关）；
+    runup10  = 前10日涨幅 = 末日收盘 / 10个交易日前收盘 − 1（固定10日窗口，与连榜天数无关；
+              2026-12-12 由20日改为10日：长历史验证显示前10日涨幅是双策略唯一显著的负向因子）；
     两者独立：连榜看强势持续多久，runup 看价格已兑现多少。
     """
     lead = 0
@@ -71,9 +72,9 @@ def _lead_days_and_runup(snaps, codes, top5, trend, target):
         else:
             break
     runup = None
-    if len(snaps) >= 21:
+    if len(snaps) >= 11:
         p1 = snaps[-1]['px'].get(target)
-        p0 = snaps[-21]['px'].get(target)
+        p0 = snaps[-11]['px'].get(target)  # 10个交易日前（原 -21 为20日）
         if p0 and p1 and p0 > 0:
             runup = round((p1 / p0 - 1) * 100, 2)
     return lead, runup
@@ -210,7 +211,7 @@ def main():
         verdict = '无合格买入候选'
 
     # 追高观察指标：对当前锁定的买入标的统一计算（pending / 截面第一 两分支一致）
-    lead_days, runup20 = (_lead_days_and_runup(snaps, codes, top5, trend, bcode)
+    lead_days, runup10 = (_lead_days_and_runup(snaps, codes, top5, trend, bcode)
                           if bcode else (0, None))
     rank = 1 if bcode else None
     checks = []
@@ -232,7 +233,7 @@ def main():
         'code': bcode, 'name': bname, 'rank': rank,
         'r20': round(r20, 1), 'r60': round(r60, 1), 'streak5': st5,
         'score': round(score, 1), 'premium': round(pp, 2) if pp is not None else None,
-        'leadDays': lead_days, 'runup20': runup20,
+        'leadDays': lead_days, 'runup10': runup10,
         'allPass': all(c['pass'] for c in checks) if checks else False,
         'isPending': is_pending, 'isHolding': bool(holding_code and holding_code != 'CASH'),
         'verdict': verdict, 'checks': checks,

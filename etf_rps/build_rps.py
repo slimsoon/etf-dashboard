@@ -556,6 +556,67 @@ MOM_GAP_RESULTS = os.path.normpath(os.path.join(
     os.path.dirname(os.path.abspath(__file__)), '..', 'etf_momentum_rotation', 'results_gap1'))
 
 
+def _nofee_perf_from_curve(raw_curve, trades):
+    """用无费权益序列重算收益类绩效指标（与前端 buildNoFeeCurve 同口径）。
+    成交日加回佣金+滑点(SLIP=0.0005)，再按 PerformanceAnalyzer 公式算指标。
+    只覆盖6个收益类指标；交易类(胜率/盈亏比/次数/持仓天数等)保持原报告口径。
+    """
+    import math, re
+    if not raw_curve or len(raw_curve) < 2:
+        return {}
+    fee, nb = {}, {}
+    for t in (trades or []):
+        d = t[1] if isinstance(t, (list, tuple)) and len(t) > 1 else None
+        detail = t[6] if isinstance(t, (list, tuple)) and len(t) > 6 else ''
+        res = t[5] if isinstance(t, (list, tuple)) and len(t) > 5 else ''
+        if res != 'OK' or not d:
+            continue
+        m = re.search(r'fee=([\d.]+)', str(detail))
+        fee[d] = fee.get(d, 0) + (float(m.group(1)) if m else 0)
+        nb[d] = nb.get(d, 0) + 1
+    SLIP = 0.0005
+    eq = 1.0
+    series = []
+    for i, p in enumerate(raw_curve):
+        if i > 0:
+            r = p['eq'] / raw_curve[i - 1]['eq'] if raw_curve[i - 1]['eq'] else 1
+            n = nb.get(p['d'], 0)
+            if n:
+                fr = fee.get(p['d'], 0) / raw_curve[i - 1]['eq'] + n * SLIP
+                if 0 < fr < 0.2:
+                    r = r / (1 - fr)
+            eq *= r
+        series.append(eq)
+    n = len(series) - 1
+    rets = [series[i] / series[i - 1] - 1 for i in range(1, len(series))]
+    total = series[-1] - 1
+    years = n / 252.0
+    ann = (1 + total) ** (1 / years) - 1 if years > 0 and total > -1 else -1
+    mean = sum(rets) / n if n else 0
+    var = sum((r - mean) ** 2 for r in rets) / (n - 1) if n > 1 else 0
+    vol = math.sqrt(var) * math.sqrt(252)
+    sharpe = mean * 252 / vol if vol > 0 else 0
+    peak = series[0]; mdd = 0.0
+    for v in series:
+        peak = max(peak, v)
+        mdd = min(mdd, v / peak - 1)
+    calmar = ann / abs(mdd) if mdd < 0 else 0
+    return {'累计收益率': round(total * 100, 2), '年化收益率': round(ann * 100, 2),
+            '最大回撤': round(mdd * 100, 2), '夏普比率': round(sharpe, 3),
+            '卡玛比率': round(calmar, 3), '年化波动率': round(vol * 100, 2)}
+
+
+def _apply_nofee_perf(perf, raw_curve, trades):
+    """把无费收益类指标覆盖到 perf([[名称,数值],...])。"""
+    nf = _nofee_perf_from_curve(raw_curve, trades)
+    if not nf:
+        return perf
+    out = []
+    for name, val in perf:
+        out.append([name, nf.get(name, val)])
+    return out
+
+
 def _parse_perf_md(md_path):
     """从 performance_report.md 解析绩效指标为 [[名称, 数值], ...]"""
     import re
@@ -651,6 +712,12 @@ def load_gap1_results(names=None):
             out['skipped_detail'] = d.get('skipped', [])
         except Exception:
             pass
+    # 绩效卡收益类指标统一无费口径（与净值曲线一致）：高开版 curve 是 {date:eq} 字典
+    try:
+        gc = [{'d': d, 'eq': eq} for d, eq in sorted((out.get('curve') or {}).items())]
+        out['perf'] = _apply_nofee_perf(out['perf'], gc, out['trades'])
+    except Exception as e:
+        print(f'[momentum] 高开版无费绩效覆盖失败: {e}')
     try:
         out['stamp'] = time.strftime('%Y-%m-%d %H:%M:%S',
             time.localtime(os.path.getmtime(os.path.join(MOM_GAP_RESULTS, 'performance_report.md'))))
@@ -806,6 +873,11 @@ def load_momentum_results(names=None):
             out['liveSignals'] = json.load(open(ls_path, encoding='utf-8'))
         except Exception as e:
             print(f'[momentum] 读取实时判定失败: {e}')
+    # 绩效卡收益类指标统一无费口径（与净值曲线一致）：基准版 curve 已是 [{d,eq}] 列表
+    try:
+        out['perf'] = _apply_nofee_perf(out['perf'], out['curve'], out['trades'])
+    except Exception as e:
+        print(f'[momentum] 基准版无费绩效覆盖失败: {e}')
     return out
 
 
@@ -1233,15 +1305,15 @@ let curPeriod=3;
 const fmt=(v)=>Number(v||0).toFixed(1);
 const fmt2=(v)=>Number(v||0).toFixed(2);  // 收益率专用：保留2位小数（与行情软件对齐）
 const cls=(v)=>v>0?'up':(v<0?'down':'');
-// 追高观察标记：连榜天数 + 入场前涨幅（标在「可下单候选榜」榜首，纯数字、不分级变色，不改判定口径）
+// 追高观察标记：连榜天数 + 前10日涨幅（标在「可下单候选榜」榜首，纯数字、不分级变色，不改判定口径）
 function leadMark(B){
   if(!B||!B.code)return '';
-  const ld=(B.leadDays==null?0:B.leadDays), ru=B.runup20;
+  const ld=(B.leadDays==null?0:B.leadDays), ru=(B.runup10!=null?B.runup10:B.runup20);
   const ldTitle='霸榜天数：该 ETF 连续多少个交易日稳居「过完门槛的可下单候选」第一名（RPS轮动=合格候选里趋势分第一／动量轮动=评分第一）。霸榜 1 天就标 1、2 天标 2，依此类推；仅作人工观察提示，不触发任何交易。';
-  const ruTitle='入场前涨幅(20日)：信号日收盘 ÷ 20 个交易日前收盘 − 1，固定 20 日窗口、与霸榜天数无关。反映切换前价格已兑现多少；涨幅越高越需警惕追高。';
+  const ruTitle='前10日涨幅：信号日收盘 ÷ 10 个交易日前收盘 − 1，固定 10 日窗口、与霸榜天数无关。长历史验证显示前10日涨幅是唯一双策略均显著的负向因子（RPS r=−0.135、动量 r=−0.209），超过 15% 追高风险明显上升。';
   return `<span style="display:inline-flex;gap:10px;flex-wrap:wrap;margin-top:4px;font-size:11px">`+
     `<span title="${ldTitle}" style="cursor:help;border:1px solid var(--border);border-radius:999px;padding:2px 8px">霸榜 <b>${ld}</b> 天 <span style="opacity:.6">ⓘ</span></span>`+
-    `<span title="${ruTitle}" style="cursor:help;border:1px solid var(--border);border-radius:999px;padding:2px 8px">入场前涨幅(20日) <b>${ru==null?'—':(ru>0?'+':'')+fmt2(ru)+'%'}</b> <span style="opacity:.6">ⓘ</span></span>`+
+    `<span title="${ruTitle}" style="cursor:help;border:1px solid var(--border);border-radius:999px;padding:2px 8px">前10日涨幅 <b>${ru==null?'—':(ru>0?'+':'')+fmt2(ru)+'%'}</b> <span style="opacity:.6">ⓘ</span></span>`+
     `</span>`;
 }
 // ===== 通用指数对比组件（RPS轮动/动量轮动两条曲线共用） =====
@@ -1723,7 +1795,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   el.innerHTML+=`<div class="cand-box"><h3>明日候选 <span style="font-size:11px;color:var(--muted);font-weight:400">${R.candidateDate||''} 收盘截面 · 括号内为昨日趋势分排名</span></h3>`+
     `<div class="note" style="margin-top:0"><b>两张表别混</b>：<br>① <b>趋势分榜</b>＝纯动量排名（短期强 + 连续强势天数），<b>排名 ≠ 买入资格</b>，不做晋级预判。<br>② <b>可下单候选</b>＝满足全部买入条件（RPS20&gt;95、RPS60&gt;80、连续 3 日进 RPS20 前 5），按趋势分排序，才是真正能调仓的标的。括号里的「昨8/昨9」是昨日趋势分排名，仅作参考。<br><b>此表趋势分＝${R.candidateDate||''} 当前截面实时值</b>，与上方持仓卡「信号日趋势分」是同一公式、但<b>日期不同不可直接比较</b>——强势天数衰减，分数会随时间回落。</div>`+
     warn+(cs.length?table(cs):'')+
-    (bs.length?`<div style="font-size:12px;color:var(--muted);margin-top:10px"><b>真正可下单候选</b>（满足全部买入条件，按趋势分排序；榜首带霸榜天数与入场前涨幅）</div>`+tableBuy(bs):'<div class="note">今日无满足全部买入条件的候选。</div>')+
+    (bs.length?`<div style="font-size:12px;color:var(--muted);margin-top:10px"><b>真正可下单候选</b>（满足全部买入条件，按趋势分排序；榜首带霸榜天数与前10日涨幅）</div>`+tableBuy(bs):'<div class="note">今日无满足全部买入条件的候选。</div>')+
     `</div>`;
 })();
 
@@ -2148,7 +2220,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     // 霸榜标记：只标在榜首(#1)，与实时买一同口径；数据来自只读信号JSON，code一致才标，避免张冠李戴
     const ML=(M.liveSignals&&M.liveSignals.buy)||{};
     statusHtml+=`<div class="bsig-top" style="margin-top:14px"><span class="bsig-badge safe">明日候选</span>`+
-      `<b style="font-size:14px">绝对动量通过 · Top5</b><span style="font-size:11px;color:var(--muted);font-weight:400"> · 榜首带霸榜天数与入场前涨幅</span></div>`+
+      `<b style="font-size:14px">绝对动量通过 · Top5</b><span style="font-size:11px;color:var(--muted);font-weight:400"> · 榜首带霸榜天数与前10日涨幅</span></div>`+
       `<div class="bsig-grid">`+
         CAND.map((c,i)=>`<div class="bsig-kv"><div class="k">#${c.rank}</div><div class="v" style="font-size:13px">${c.name||c.code} <span class="code">${c.code}</span> <span class="up">${fmt(c.score)}</span>${i===0&&ML.code===c.code?leadMark(ML):''}</div></div>`).join('')+
       `</div>`;
