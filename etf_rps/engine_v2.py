@@ -377,10 +377,12 @@ def nav_premium(code, date, px):
     return (px / nav - 1) * 100 if nav > 0 else None
 
 
-def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None, trend_data=None):
+def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None, trend_data=None, run10_limit=0):
     """轮动策略: 买RPS20>95 & RPS60>80 & 连续3日进RPS20前5; 卖回撤6%或跌破MA20
     候选排序=趋势分(原站口径): RPS20×连续(RPS20>=90)天数 + RPS20×连续前10天数×0.5
-    gap_limit>0 时, 买入日高开超过前收盘 gap_limit% 则放弃信号(T+1防追高)"""
+    gap_limit>0 时, 买入日高开超过前收盘 gap_limit% 则放弃信号(T+1防追高)
+    run10_limit>0 时, T日选中候选前10日涨幅>run10_limit% 则整条信号作废(保持空仓、不顺延、不当日回买)
+      —— 2026-12-12 用户拍板: 基准版/高开版两版都叠加此拦截(长历史多起点验证B节奏强正贡献)"""
     out_path = out_path or (REPLAY_GAP_CACHE if gap_limit else REPLAY_CACHE)
     if trend_data is None:
         trend_data = precompute_trend(snapshots)
@@ -394,6 +396,18 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
     eq_curve = []
     skipped_gaps = []  # 因高开被放弃的信号
     premium_filtered = []  # 因高溢价被剔除的候选
+    run10_blocked = []     # 因前10日涨幅>阈值被作废的买入信号
+
+    def _run10(code, i):
+        """前10日涨幅 = 第i日收盘 / 第i-10日收盘 - 1 (固定10交易日窗口)。
+        用全池交易日轴 snapshots, 与前端/实时信号展示口径一致。"""
+        if i < 10:
+            return None
+        p1 = snapshots[i]['px'].get(code)
+        p0 = snapshots[i - 10]['px'].get(code)
+        if p0 and p1 and p0 > 0:
+            return round((p1 / p0 - 1) * 100, 2)
+        return None
 
     for i, snap in enumerate(snapshots):
         date = snap['date']
@@ -495,6 +509,14 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                         'premium': round(pp, 2), 'score': round(score, 1),
                     })
                     continue
+                r10 = _run10(c, i)
+                if run10_limit > 0 and r10 is not None and r10 > run10_limit:
+                    # 整条信号作废: 当日不出买入信号, 保持空仓, 不顺延下一名, 不当日回买
+                    run10_blocked.append({
+                        'date': date, 'code': c, 'name': names.get(c, c),
+                        'run10': r10, 'score': round(score, 1),
+                    })
+                    break
                 cand = (c, score, {
                     'sigDate': date,
                     'sigR20': rv.get('20', 0),
@@ -503,6 +525,7 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                     'sigStreak5': streak5,
                     'sigScore': round(score, 1),
                     'sigRule': '趋势分',
+                    'sigRun10': r10,
                 })
                 break
             if cand:
@@ -581,13 +604,18 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
         'candidateDate': snapshots[-1]['date'] if snapshots else '',
         'inCash': holding is None,
         'lastDate': snapshots[-1]['date'] if snapshots else '',
-        'buyRule': 'RPS20>95，RPS60>80，且连续3个交易日进入RPS20前5；多只合格时按趋势分最高选取（原站口径）；信号日溢价>5%剔除后顺延下一名',
+        'buyRule': ('RPS20>95，RPS60>80，且连续3个交易日进入RPS20前5；多只合格时按趋势分最高选取（原站口径）；'
+                    '信号日溢价>5%剔除后顺延下一名' +
+                    ('；选中候选前10日涨幅>%g%%则整条信号作废、保持空仓（不顺延、不当日回买）' % run10_limit if run10_limit > 0 else '')),
         'sellRule': '回撤6%或跌破20日均线，任一条件触发即退出；空仓期持币观望',
         'selectRule': '趋势分 = RPS20×连续(RPS20≥90)天数 + RPS20×连续前10天数×0.5',
         'gapLimit': gap_limit,
         'skippedGaps': list(reversed(skipped_gaps)),
         'premiumThreshold': PREMIUM_THRESHOLD,
         'premiumFiltered': list(reversed(premium_filtered)),
+        'run10Limit': run10_limit,
+        'run10Blocked': list(reversed(run10_blocked)),
+        'run10BlockedCount': len(run10_blocked),
     }
     if save:
         json.dump(result, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False)
@@ -728,13 +756,18 @@ def main():
         snaps = calc_daily_rps(kl, codes)
 
     trend_data = precompute_trend(snaps)  # 轮动/组合共用, 避免重复计算
-    replay = build_replay(snaps, names, codes, trend_data=trend_data)
+    RUN10_LIMIT = 15.0  # 2026-12-12 用户拍板: 两版都叠加"前10日涨幅>15%拦截"
+    # 基准版(现役B节奏) + run10拦截
+    replay = build_replay(snaps, names, codes, trend_data=trend_data, run10_limit=RUN10_LIMIT)
     print(f'[replay] {len(snaps)}日 | {replay["rounds"]}轮 | 累计{replay["cumulative"]}% | '
-          f'净值{replay["equity"]} | 回撤{replay["maxDrawdown"]}% | 平均{replay["avgDays"]}天')
-    # 高开过滤版: 买入日高开>GAP_LIMIT% 放弃信号
-    replay_gap = build_replay(snaps, names, codes, gap_limit=GAP_LIMIT, trend_data=trend_data)
+          f'净值{replay["equity"]} | 回撤{replay["maxDrawdown"]}% | 平均{replay["avgDays"]}天 | '
+          f'run10拦截{replay["run10BlockedCount"]}次')
+    # 高开过滤版: 买入日高开>GAP_LIMIT% 放弃信号 + run10拦截
+    replay_gap = build_replay(snaps, names, codes, gap_limit=GAP_LIMIT, trend_data=trend_data,
+                              run10_limit=RUN10_LIMIT)
     print(f'[replay-gap>{GAP_LIMIT}%] {replay_gap["rounds"]}轮 | 累计{replay_gap["cumulative"]}% | '
-          f'回撤{replay_gap["maxDrawdown"]}% | 规避高开{len(replay_gap["skippedGaps"])}次')
+          f'回撤{replay_gap["maxDrawdown"]}% | 规避高开{len(replay_gap["skippedGaps"])}次 | '
+          f'run10拦截{replay_gap["run10BlockedCount"]}次')
     # ETF 池等权净值曲线, 注入两版供对比
     eqw = build_eqweight(snaps)
     for rp, path in [(replay, REPLAY_CACHE), (replay_gap, REPLAY_GAP_CACHE)]:

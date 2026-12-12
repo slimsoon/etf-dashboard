@@ -1,6 +1,6 @@
 {
  "date": "2026-12-11",
- "generatedAt": "2026-12-12 21:14:20",
+ "generatedAt": "2026-12-12 22:23:46",
  "holding": {
   "code": "515650",
   "name": "消费50ETF富国",
@@ -25,6 +25,8 @@
   "premium": 2.03,
   "leadDays": 1,
   "runup10": 10.3,
+  "run10Blocked": false,
+  "run10Limit": 15.0,
   "allPass": true,
   "isPending": false,
   "isHolding": true,
@@ -59,6 +61,12 @@
     "pass": true,
     "cur": "+2.03%",
     "thr": "≤5%"
+   },
+   {
+    "k": "前10日涨幅 ≤ 15%(防追高)",
+    "pass": true,
+    "cur": "+10.30%",
+    "thr": "≤15%"
    },
    {
     "k": "执行时点",
@@ -103,6 +111,7 @@
   "premium": 5.0,
   "ddLimit": 6.0,
   "maPeriod": 20,
-  "switch": "卖出后才切换"
+  "switch": "卖出后才切换",
+  "run10Limit": 15.0
  }
 }

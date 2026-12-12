@@ -95,6 +95,7 @@ def main():
     top5, _top10, _order, trend = EV.precompute_trend(snaps)
     codes = list(last['rps'].keys())
 
+    RUN10_LIMIT = 15.0  # 2026-12-12 用户拍板落地: 前10日涨幅>15% 信号作废(两版同口径)
     result = {
         'date': date,
         'generatedAt': datetime.now(BJ_TZ).strftime('%Y-%m-%d %H:%M:%S'),
@@ -104,6 +105,7 @@ def main():
             'premium': EV.PREMIUM_THRESHOLD,
             'ddLimit': 6.0, 'maPeriod': 20,
             'switch': '卖出后才切换',
+            'run10Limit': RUN10_LIMIT,
         },
     }
 
@@ -214,6 +216,7 @@ def main():
     lead_days, runup10 = (_lead_days_and_runup(snaps, codes, top5, trend, bcode)
                           if bcode else (0, None))
     rank = 1 if bcode else None
+    run10_blocked = bool(runup10 is not None and runup10 > RUN10_LIMIT)
     checks = []
     if bcode:
         checks = [
@@ -225,15 +228,22 @@ def main():
             {'k': '溢价 ≤ %.0f%%' % EV.PREMIUM_THRESHOLD,
              'pass': pp is None or pp <= EV.PREMIUM_THRESHOLD,
              'cur': _pct(pp), 'thr': '≤%.0f%%' % EV.PREMIUM_THRESHOLD},
+            {'k': '前10日涨幅 ≤ %.0f%%(防追高)' % RUN10_LIMIT,
+             'pass': not run10_blocked,
+             'cur': ('%+.2f%%' % runup10 if runup10 is not None else '缺失'),
+             'thr': '≤%.0f%%' % RUN10_LIMIT},
             {'k': '执行时点', 'pass': True,
              'cur': 'T+1开盘' if is_pending else '待收盘确认', 'thr': 'T日确认→T+1开盘'},
         ]
+    if run10_blocked and not is_pending:
+        verdict = '前10日涨幅 %.2f%% > %.0f%% · 信号作废（保持空仓、不顺延）' % (runup10, RUN10_LIMIT)
 
     result['buy'] = {
         'code': bcode, 'name': bname, 'rank': rank,
         'r20': round(r20, 1), 'r60': round(r60, 1), 'streak5': st5,
         'score': round(score, 1), 'premium': round(pp, 2) if pp is not None else None,
         'leadDays': lead_days, 'runup10': runup10,
+        'run10Blocked': run10_blocked, 'run10Limit': RUN10_LIMIT,
         'allPass': all(c['pass'] for c in checks) if checks else False,
         'isPending': is_pending, 'isHolding': bool(holding_code and holding_code != 'CASH'),
         'verdict': verdict, 'checks': checks,
