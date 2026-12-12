@@ -1342,42 +1342,6 @@ function leadMark(B){
     `<span title="${ruTitle}" style="cursor:help;border:1px solid var(--border);border-radius:999px;padding:2px 8px">前10日涨幅 <b>${ru==null?'—':(ru>0?'+':'')+fmt2(ru)+'%'}</b> <span style="opacity:.6">ⓘ</span></span>`+
     `</span>`;
 }
-// 昨日可下单榜首标记条: RPS/动量共用。
-// RPS P1={code,name,prevDate,curDate,prevScore,curRank,curScore,status} 或 {nonePrev:true,prevDate,curDate,curTop,status}
-// 动量 P1={...,prevRank,scoreLabel:'评分'}。metric=该策略分数名(趋势分/评分), 仅用于文案。
-function prevTop1Mark(P1,metric){
-  if(!P1)return '';
-  const unit=metric||'趋势分';
-  // 昨日无满足完整买入条件的候选 -> 如实提示, 今日榜首标为新晋
-  if(P1.nonePrev){
-    const ct=P1.curTop;
-    const ctTxt=ct
-      ? `${ct.code} ${ct.name} <span class="up">${unit} ${fmt(ct.score)}</span>（新晋榜1）`
-      : `今日亦无满足完整买入条件的候选`;
-    const tip='昨日没有任何 ETF 满足完整买入条件（'+
-      (unit==='趋势分'?'RPS20>95、RPS60>80、连续3日进RPS20前5、溢价≤5%':'评分达标且五项绝对动量通过')+
-      '），因此昨日没有"可下单榜1"；今日榜首为新晋。仅作人工提示，不参与买卖判定。';
-    return `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;margin:8px 0;font-size:12px" title="${tip}">`+
-      `<b style="color:var(--gold)">昨日可下单榜1</b> <span style="color:var(--muted)">(${P1.prevDate}) 无满足完整买入条件的候选</span> → 今日榜首 ${ctTxt}</div>`;
-  }
-  if(!P1.code)return '';
-  const p1st = P1.status==='hold'
-    ? `<b class="up">蝉联榜1</b>`
-    : P1.status==='dropped'
-    ? `<b class="down">掉至第 ${P1.curRank} 名</b>`
-    : P1.status==='out'
-    ? `<b style="color:var(--muted)">已掉队（今日不满足可下单）</b>`
-    : `<b style="color:var(--muted)">今日第 ${P1.curRank==null?'—':P1.curRank} 名</b>`;
-  const p1Tip='昨日"真正可下单候选"（满足完整买入条件：'+
-    (unit==='趋势分'?'RPS20>95、RPS60>80、连续3日进RPS20前5、溢价≤5%':'评分达标且五项绝对动量通过')+
-    '）里'+unit+'第 1 的 ETF，今日名次变化——用来观察可下单龙头是蝉联还是掉队；仅作人工提示，不参与任何买入/卖出判定，也不代表买入资格。';
-  const rankPart=P1.prevRank!=null
-    ? `榜内第${P1.prevRank} → ${P1.curRank!=null?'第'+P1.curRank+'名':'—'}`
-    : `${unit}第1 → ${P1.curRank!=null?'第'+P1.curRank+'名':'—'}`;
-  return `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;margin:8px 0;font-size:12px" title="${p1Tip}">`+
-    `<b style="color:var(--gold)">昨日可下单榜1</b> ${P1.code} ${P1.name} <span style="color:var(--muted)">(${P1.prevDate})</span> → 今日 ${p1st}`+
-    ` <span style="color:var(--muted)">· ${rankPart} · ${fmt(P1.prevScore)} → ${P1.curScore==null?'—':fmt(P1.curScore)}</span></div>`;
-}
 // ===== 通用指数对比组件（RPS轮动/动量轮动两条曲线共用） =====
 const INDEX_COLORS={'沪深300':'#7c3aed','上证50':'#0891b2','创业板指':'#db2777','中证500':'#ea580c','科创50':'#059669'};
 const INDEX_NAMES=Object.keys(INDEX_COLORS).filter(k=>D.indexCurves&&D.indexCurves[k]);
@@ -1859,12 +1823,9 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   };
   const tableBuy=(rows)=>`<table><thead><tr><th>#</th><th>代码</th><th>名称</th><th>趋势分</th><th>RPS20</th><th>RPS60</th><th>状态</th></tr></thead><tbody>${rows.map(rowBuy).join('')}</tbody></table>`;
   const top=cs[0];
-  // 昨日可下单榜首标记(蝉联/掉队/跌出)。仅人工提示, 不参与买卖判定。
-  const prev1Block=prevTop1Mark(R.prevTop1,'趋势分');
   const warn=top&&!top.buyOk?`<div class="sig-note"><b>注意</b>：${top.name}（${top.code}）趋势分 ${fmt(top.score)} 为全池最高，但 RPS60=${fmt(top.r60)} ≤ 80，<b>不满足买入条件</b>，只作动量参考，不能据此调仓。真正符合买入条件的候选见下表。</div>`:'';
-  el.innerHTML+=`<div class="cand-box"><h3>明日候选 <span style="font-size:11px;color:var(--muted);font-weight:400">${R.candidateDate||''} 收盘截面 · 括号内为昨日趋势分排名</span></h3>`+
-    prev1Block+
-    `<div class="note" style="margin-top:0"><b>两张表别混</b>：<br>① <b>趋势分榜</b>＝纯动量排名（短期强 + 连续强势天数），<b>排名 ≠ 买入资格</b>，不做晋级预判。<br>② <b>可下单候选</b>＝满足全部买入条件（RPS20&gt;95、RPS60&gt;80、连续 3 日进 RPS20 前 5），按趋势分排序，才是真正能调仓的标的。括号里的「昨8/昨9」是昨日趋势分排名，仅作参考。<br><b>此表趋势分＝${R.candidateDate||''} 当前截面实时值</b>，与上方持仓卡「信号日趋势分」是同一公式、但<b>日期不同不可直接比较</b>——强势天数衰减，分数会随时间回落。</div>`+
+  el.innerHTML+=`<div class="cand-box"><h3>明日候选 <span style="font-size:11px;color:var(--muted);font-weight:400">${R.candidateDate||''} 收盘截面</span></h3>`+
+    `<div class="note" style="margin-top:0"><b>两张表别混</b>：<br>① <b>趋势分榜</b>＝纯动量排名（短期强 + 连续强势天数），<b>排名 ≠ 买入资格</b>，不做晋级预判。<br>② <b>可下单候选</b>＝满足全部买入条件（RPS20&gt;95、RPS60&gt;80、连续 3 日进 RPS20 前 5），按趋势分排序，才是真正能调仓的标的。<br><b>此表趋势分＝${R.candidateDate||''} 当前截面实时值</b>，与上方持仓卡「信号日趋势分」是同一公式、但<b>日期不同不可直接比较</b>——强势天数衰减，分数会随时间回落。</div>`+
     warn+(cs.length?table(cs):'')+
     (bs.length?`<div style="font-size:12px;color:var(--muted);margin-top:10px"><b>真正可下单候选</b>（满足全部买入条件，按趋势分排序；榜首带霸榜天数与前10日涨幅）</div>`+tableBuy(bs):'<div class="note">今日无满足全部买入条件的候选。</div>')+
     `</div>`;
@@ -2309,7 +2270,6 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const ML=(M.liveSignals&&M.liveSignals.buy)||{};
     statusHtml+=`<div class="bsig-top" style="margin-top:14px"><span class="bsig-badge safe">明日候选</span>`+
       `<b style="font-size:14px">绝对动量通过 · Top5</b><span style="font-size:11px;color:var(--muted);font-weight:400"> · 榜首带霸榜天数与前10日涨幅</span></div>`+
-      prevTop1Mark(M.prevTop1,'评分')+
       `<div class="bsig-grid">`+
         CAND.map((c,i)=>`<div class="bsig-kv"><div class="k">#${c.rank}</div><div class="v" style="font-size:13px">${c.name||c.code} <span class="code">${c.code}</span> <span class="up">${fmt(c.score)}</span>${i===0&&ML.code===c.code?leadMark(ML):''}</div></div>`).join('')+
       `</div>`;
