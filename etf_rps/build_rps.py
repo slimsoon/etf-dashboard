@@ -2278,30 +2278,73 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   };
   const renderMomTrades=()=>{
     const isGap=momTradeMode==='gap'&&gapAvail;
-    let trades=isGap?M.gap1.trades:(M.trades||[]);
-    // 【2026-12-12】按净值曲线当前区间过滤交易明细：与曲线同区间，只显示买入成交日落在区间内的轮次
+    const allTrades=isGap?M.gap1.trades:(M.trades||[]);
+    // 【2026-12-12 v2】先用全量成交配对成轮次（绝不拆散买入/卖出），再按"卖出日落在区间内"筛选轮次。
+    //   旧版按成交日 t[1] 过滤会拆散跨区间轮次：区间前买入、区间内卖出的那笔（如588170 +47.86%）整轮丢失，
+    //   导致明细与曲线收益对不上。新版保留跨区间轮次，并额外标注"区间内收益"。
     const bounds=rangeBounds(curve,range);
-    let rangeNote='';
+    const {rounds:allRounds,okN}=buildRounds(allTrades);
+    let rounds=allRounds, rangeNote='';
+    // 无费曲线按日期取权益（区间内收益/浮盈用它算，与净值曲线同口径）
+    const nf=isGap?gapNoFeeCurve:noFeeCurve;
+    const eqAt=d=>{let v=null;for(const p of nf){if(p.d<=d)v=p.eq;else break;}return v;};
     if(bounds){
-      const before=trades.length;
-      trades=trades.filter(t=>t[1]>=bounds.s&&t[1]<=bounds.e);
-      rangeNote=` · <b>区间 ${bounds.s} ~ ${bounds.e}</b>（${trades.length}/${before} 条成交）`;
+      // 区间末持仓口径（与 RPS 轮动一致）：买入<=区间末 且（卖出在区间末之后 或 全量仍未平仓）→ 区间末仍持有。
+      //   关键：不能用全量 !r.selling 判定——"区间末持有、之后才卖出"的轮次(如 515650 11-05买/12-01卖，
+      //   在 6-30~11-26 区间末正持有)在全量里是已完成轮次，用旧口径会被漏掉。
+      const heldAtEnd=r=>(!r.sell||r.sell>bounds.e)&&r.buy<=bounds.e;
+      rounds=allRounds.filter(r=>(r.sell&&r.sell>=bounds.s&&r.sell<=bounds.e)||heldAtEnd(r));
+      rangeNote=` · <b>区间 ${bounds.s} ~ ${bounds.e}</b>（${rounds.length}/${allRounds.length} 轮有成交）`;
+      rounds.forEach(r=>{
+        r.viewHolding=heldAtEnd(r); // 区间视图的持有标记（区分于全量 r.selling）
+        if(!r.viewHolding&&r.buy<bounds.s&&r.sell){
+          // 区间内完成但跨区间买入：标注区间内收益 = 区间起点权益→卖出日权益
+          const e0=eqAt(bounds.s),e1=eqAt(r.sell);
+          r.rangeRet=(e0&&e1)?((e1/e0-1)*100):null;
+        }
+        if(r.viewHolding){ // 区间末持有：浮盈 = 区间末权益÷买入日权益−1（无费口径）
+          const e0=eqAt(r.buy>=bounds.s?r.buy:bounds.s),e1=eqAt(bounds.e);
+          r.floatPnl=(e0&&e1)?((e1/e0-1)*100):null;
+          // 持有交易日数 = 买入成交日之后到区间末的曲线点数
+          r.holdDays=nf.filter(p=>p.d>r.buy&&p.d<=bounds.e).length;
+          // 现价 = 买入价 × (1+浮盈比例)
+          r.lastPx=r.buyPx&&r.floatPnl!=null?(parseFloat(r.buyPx)*(1+r.floatPnl/100)).toFixed(4):null;
+        }
+      });
+    }else{
+      // 全部区间：区间末=曲线末，用全量未平仓口径
+      rounds.forEach(r=>{r.viewHolding=!r.selling;});
     }
-    const {rounds,okN}=buildRounds(trades);
+
     const verBadge=isGap
       ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:var(--gold);color:#fff">高开1%版</span>`
       : `<span class="tag" style="font-size:10px;padding:2px 7px">基准版</span>`;
     const cards=rounds.slice(0,24).map(r=>{
-      const ret=r.ret?`<span class="${cls(parseFloat(r.ret))}" style="font-size:14px;font-weight:800">${r.ret}</span>`:
-        `<span style="font-size:11px;color:var(--blue)">持有中</span>`;
-      const pxrow=`<div class="pxrow">
-        <span class="px">买入 <b>${r.buy}</b> @ <b>${r.buyPx||'—'}</b><span style="font-size:10px;color:var(--muted)"> T+1开盘</span></span>`+
-        (r.selling?`<span class="px">卖出 <b>${r.sell||'—'}</b> @ <b>${r.sellPx||'—'}</b><span style="font-size:10px;color:var(--muted)"> 当日收盘</span></span>
-        <span class="px">持有 <b>${r.hold||'—'}</b> 天</span>
-        <span class="px">卖出原因 <b style="color:${String(r.reason).includes('止损')?'var(--green)':'var(--blue)'}">${r.reason||'—'}</b></span>`:'')+
-        `</div>`;
-      return `<div class="trade-card${r.selling?'':' hold'}" style="margin-bottom:9px">
-        <div class="hd"><b>${verBadge} ${r.name} <span class="code">${r.code}</span></b>${ret}</div>
+      // 持有中：RPS 式「当前持有 · 名称 代码 + 浮盈%」；已完成：整轮收益% + 跨区间时附注区间内收益
+      const holding=!!r.viewHolding;
+      const pnlVal=holding?r.floatPnl:(r.ret!=null?parseFloat(r.ret):null);
+      const ret=holding
+        ? `<span class="${cls(pnlVal||0)}" style="font-size:14px;font-weight:800">浮盈 ${pnlVal!=null&&pnlVal>0?'+':''}${pnlVal!=null?fmt(pnlVal):'—'}%</span>`
+        : (r.ret?`<span class="${cls(pnlVal||0)}" style="font-size:14px;font-weight:800">${r.ret}</span>`:'');
+      const title=holding
+        ? `<b>${verBadge} 当前持有 · ${r.name} <span class="code">${r.code}</span></b>`
+        : `<b>${verBadge} ${r.name} <span class="code">${r.code}</span></b>`;
+      const rangeTag=(!holding&&r.rangeRet!=null)
+        ? `<span style="font-size:10px;color:var(--muted);margin-left:6px">区间内 <b class="${cls(r.rangeRet)}">${r.rangeRet>0?'+':''}${fmt(r.rangeRet)}%</b>（整轮跨区间）</span>`:'';
+      const pxrow=holding
+        ? `<div class="pxrow">
+            <span class="px">买入 <b>${r.buy}</b> @ <b>${r.buyPx||'—'}</b><span style="font-size:10px;color:var(--muted)"> T+1开盘</span></span>
+            <span class="px">现价 <b>${r.lastPx||'—'}</b></span>
+            <span class="px">持有 <b>${r.holdDays!=null?r.holdDays:'—'}</b> 个交易日</span>
+          </div>`
+        : `<div class="pxrow">
+            <span class="px">买入 <b>${r.buy}</b> @ <b>${r.buyPx||'—'}</b><span style="font-size:10px;color:var(--muted)"> T+1开盘</span></span>
+            <span class="px">卖出 <b>${r.sell||'—'}</b> @ <b>${r.sellPx||'—'}</b><span style="font-size:10px;color:var(--muted)"> 当日收盘</span></span>
+            <span class="px">持有 <b>${r.hold||'—'}</b> 天</span>
+            <span class="px">卖出原因 <b style="color:${String(r.reason).includes('止损')?'var(--green)':'var(--blue)'}">${r.reason||'—'}</b></span>
+          </div>`;
+      return `<div class="trade-card${holding?' hold':''}" style="margin-bottom:9px">
+        <div class="hd">${title}${ret}${rangeTag}</div>
         ${pxrow}${momSigBar(r)}</div>`;
     }).join('');
     // 高开版额外列规避清单，与基准版明确区分
@@ -2317,9 +2360,9 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     document.getElementById('momTrades').innerHTML=(cards||'<div class="note">暂无成交轮次</div>')+
       skipBlock+(rounds.length>24?`<div class="note">共 ${rounds.length} 轮，仅展示最近 24 轮</div>`:'');
     const verTxt=isGap?'高开1%版（买入日开盘涨幅>1%则放弃信号）':'基准版（不设高开过滤）';
-    document.getElementById('momTradesNote').innerHTML=`当前显示：<b>${verTxt}</b>${rangeNote} · 共 ${rounds.length} 轮（买入→卖出配对，最新在前），其中已完成 ${rounds.filter(r=>r.selling).length} 轮、持有中 ${rounds.filter(r=>!r.selling).length} 轮。`+
+    document.getElementById('momTradesNote').innerHTML=`当前显示：<b>${verTxt}</b>${rangeNote} · 共 ${rounds.length} 轮（买入→卖出配对，最新在前），其中已完成 ${rounds.filter(r=>!r.viewHolding).length} 轮、区间末持有 ${rounds.filter(r=>r.viewHolding).length} 轮。`+
       `明细口径：<b>买入信号</b>=T日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=T+1开盘（信号日与成交日为相邻两个交易日，不要混为一天）；<b>卖出成交</b>=平仓条件触发当日收盘价（与信号日同一天，非T+1；2026-12-12起与RPS轮动一致）；<b>卖出原因</b>=7条平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 风控6止损 / 风控7移动止盈）。`+
-      `<b>持有</b>=买入成交日→卖出成交日的交易日数；<b>收益</b>=卖出价÷买入价−1（不含佣金/滑点，与净值曲线同口径）。区间内执行 ${trades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
+      `<b>收益</b>=卖出价÷买入价−1（整轮，不含佣金/滑点）。区间明细按<b>卖出日</b>筛选（跨区间买入的轮次也会列出并标注"区间内收益"=区间起点权益→卖出日权益，与曲线同口径）；<b>持有中</b>浮盈=区间末权益÷买入日权益−1，现价=买入价×(1+浮盈)。全部成交 ${allTrades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
   };
   const mtTabs=document.getElementById('momTradeTabs');
   if(gapAvail){
