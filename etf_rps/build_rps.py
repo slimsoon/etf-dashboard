@@ -1824,7 +1824,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     {k:'all',n:0,label:'全部'},
     {k:'custom',n:0,label:'自定义区间'},
   ];
-  let mode='orig', range='all', showGap=false;
+  let mode='orig', range='all', showGap=false, tradeMode='orig';  // mode:曲线固定orig; tradeMode:明细版本(基准/高开+拦截)
   let customStart='', customEnd='';
   const benchSel=new Set();
   const modeR=()=>mode==='gap'&&RG&&RG.curve&&RG.curve.length?RG:R0;
@@ -1848,12 +1848,13 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   }
 
   function render(){
-  const R=modeR();
-  // 明细版本徽章：与所选策略版本一致，和基准版明确区分
-  const rpsVerBadge=mode==='gap'
+  const R=modeR();  // 曲线固定基准版(mode 恒 'orig')；叠加对照版=高开+拦截版
+  const RD=(tradeMode==='gap'&&RG&&RG.curve&&RG.curve.length)?RG:R0;  // 明细按 tradeMode 独立切版本
+  // 明细版本徽章：与明细所选版本一致，和基准版明确区分
+  const rpsVerBadge=tradeMode==='gap'
     ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:var(--gold);color:#fff">高开+拦截版</span>`
     : `<span class="tag" style="font-size:10px;padding:2px 7px">基准+拦截版</span>`;
-  const rpsVerLabel=mode==='gap'?'高开1%+前10涨幅15%拦截版（买入日高开>1%放弃 或 T日选中候选前10涨幅>15%信号作废）':'基准+前10涨幅15%拦截版（不设高开过滤，仅拦截前10涨幅>15%的选中信号）';
+  const rpsVerLabel=tradeMode==='gap'?'高开1%+前10涨幅15%拦截版（买入日高开>1%放弃 或 T日选中候选前10涨幅>15%信号作废）':'基准+前10涨幅15%拦截版（不设高开过滤，仅拦截前10涨幅>15%的选中信号）';
   const full=R.curve;
   const curve=sliceCurve(full,range);
   if(!curve.length){el.innerHTML='<div style="color:var(--muted);font-size:12px">该区间无数据</div>';return;}
@@ -1914,9 +1915,11 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   const heldAtEnd=(t)=>!!(t.end&&t.end>endD&&t.buy<=endD);
   // 已配对轮次：卖出日在区间内 或 区间末仍持有（跨区间买入的也不拆散）
   //   注：RPS 的当前持仓单独存在 holding、不在 trades；若区间末=holding.code，持有卡另行生成。
-  const periodTrades=(R.trades||[]).filter(t=>(t.end&&t.end>=startD&&t.end<=endD)||heldAtEnd(t));
+  const periodTrades=(RD.trades||[]).filter(t=>(t.end&&t.end>=startD&&t.end<=endD)||heldAtEnd(t));
+  // 明细版本对应的曲线切片（浮盈/持有天数/空仓段按明细版本口径）
+  const detailCurve=sliceCurve(RD.curve,range);
   // 区间内收益(归一化权益)：取 <=d 的最后一点 eq / 区间起点 eq
-  const eqAtDate=(d)=>{let v=null;for(const p of curve){if(p.date<=d)v=p.eq;else break;}return v;};
+  const eqAtDate=(d)=>{let v=null;for(const p of (detailCurve.length?detailCurve:curve)){if(p.date<=d)v=p.eq;else break;}return v;};
   periodTrades.forEach(t=>{
     // 跨区间轮次(买入在区间外、卖出在区间内)：标注区间内收益
     if(t.buy<startD&&t.end){const e0=eqAtDate(startD),e1=eqAtDate(t.end);t.rangeRet=(e0&&e1)?((e1/e0-1)*100):null;}
@@ -1924,8 +1927,10 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   });
   // 区间末持有 = 已卖出但卖在区间末之后的历史轮次，或 仍持有中的 holding（区间末 pos 命中）
   const futureSellT=periodTrades.find(t=>t.viewHolding);
-  const holdingAtEnd=(R.holding&&R.holding.status==='持有中'&&endPos&&endPos===R.holding.code&&R.holding.buy<=endD)?R.holding:null;
-  const closed=periodTrades.filter(t=>t.ret!=null);
+  const holdingAtEnd=(RD.holding&&RD.holding.status==='持有中'&&endPos&&endPos===RD.holding.code&&RD.holding.buy<=endD)?RD.holding:null;
+  // 曲线区统计固定基准版(R0)，不随明细版本切换跳动；明细卡片单独用 RD
+  const statTrades=(R.trades||[]).filter(t=>(t.end&&t.end>=startD&&t.end<=endD)||heldAtEnd(t));
+  const closed=statTrades.filter(t=>t.ret!=null);
   const wins=closed.filter(t=>t.ret>0).length;
   const winRate=closed.length?wins/closed.length*100:0;
   const avgDays=closed.length?closed.reduce((a,t)=>a+(t.days||0),0)/closed.length:0;
@@ -1950,7 +1955,8 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const dd=(peakV&&curPx)?(peakV-curPx)/peakV*100:0;
     const stopPx=peakV?(peakV*0.94).toFixed(3):'—';
     let hd=0;
-    for(let j=curve.length-1;j>=0 && curve[j].pos===H.code;j--) hd++;
+    const hdCurve=detailCurve.length?detailCurve:curve;
+    for(let j=hdCurve.length-1;j>=0 && hdCurve[j].pos===H.code;j--) hd++;
     hld=`<div class="trade-card hold" style="margin:8px 0 12px">
       <div class="hd"><b>${rpsVerBadge} 当前持有 · ${H.name} <span class="code">${H.code}</span></b>
         <span class="${cls(pnl)}" style="font-size:14px">浮盈 ${pnl>0?'+':''}${fmt(pnl)}%</span></div>
@@ -1976,9 +1982,10 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       </div>
       ${sigBar(t)}</div>`;
   }).join('');
-  // 空仓持币连续段: 从区间切片直接提取, 折叠展示
+  // 空仓持币连续段: 从明细版本曲线切片提取, 折叠展示
+  const cashSegCurve=detailCurve.length?detailCurve:curve;
   const cashSegs=[]; let seg=null;
-  for(const p of curve){
+  for(const p of cashSegCurve){
     if(p.pos==='CASH'||p.pos==='现金'){
       if(!seg) seg={start:p.date,end:p.date,n:1};
       else {seg.end=p.date;seg.n++;}
@@ -1986,7 +1993,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   }
   if(seg) cashSegs.push(seg);
   const safeDays=cashSegs.reduce((a,s)=>a+s.n,0);
-  const sellReason={};(R.trades||[]).forEach(t=>{if(t.end&&t.reason) sellReason[t.end]=t.reason;});
+  const sellReason={};(RD.trades||[]).forEach(t=>{if(t.end&&t.reason) sellReason[t.end]=t.reason;});
   const recentSegs=cashSegs.slice().reverse();
   const safeSegBlock=cashSegs.length?
     `<details class="safe-detail"><summary>空仓持币：区间内 <b>${safeDays}</b> 个交易日 / <b>${cashSegs.length}</b> 段（占区间 ${fmt(safeDays/curve.length*100)}%）· 点击展开看空仓日期</summary>
@@ -2028,25 +2035,25 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       ${r10In.length>16?`<div class="note" style="margin-top:5px">本区间共 ${r10In.length} 次，仅列最近16次</div>`:''}
     </details>`:'';
   el.innerHTML=svg+
-    `<div class="statline"><span>区间 <b>${startD} ~ ${endD}</b></span><span>区间收益 <b class="${cls(cum)}">${cum>0?'+':''}${fmt2(cum)}%</b></span><span>最大回撤 <b class="down">${fmt2(mdd)}%</b></span><span>轮次 <b>${periodTrades.length}</b></span><span>胜率 <b>${fmt(winRate)}%</b></span><span>平均持仓 <b>${fmt(avgDays)}天</b></span></div>`+
+    `<div class="statline"><span>区间 <b>${startD} ~ ${endD}</b></span><span>区间收益 <b class="${cls(cum)}">${cum>0?'+':''}${fmt2(cum)}%</b></span><span>最大回撤 <b class="down">${fmt2(mdd)}%</b></span><span>轮次 <b>${statTrades.length}</b></span><span>胜率 <b>${fmt(winRate)}%</b></span><span>平均持仓 <b>${fmt(avgDays)}天</b></span></div>`+
     benchBlock+ovBlock+gapBlock+run10Block+
     (R.premiumFiltered&&R.premiumFiltered.length?`<div class="note" style="border-left:3px solid var(--red)"><b>高溢价剔除（共 ${R.premiumFiltered.length} 次）</b>：信号日溢价率&gt;${R.premiumThreshold||5}% 的候选被剔除，按趋势分顺延下一名；口径=收盘价/当日单位净值−1，净值缺失不过滤。<div style="margin-top:4px;color:var(--muted)">${R.premiumFiltered.slice(0,6).map(x=>`${x.date} ${x.name||x.code} <b class="up">+${x.premium}%</b>`).join(' · ')}${R.premiumFiltered.length>6?' ...':''}</div></div>`:'')+
     `<div class="note">买入：${R.buyRule}${R.gapLimit?`<br>追高过滤：开盘高开>${R.gapLimit}% 放弃`:''}${R.run10Limit>0?`<br>涨幅拦截：T日选中候选前10日涨幅>${R.run10Limit}% 则整条信号作废、保持空仓（不顺延、不当日回买）`:''}<br>卖出：${R.sellRule}（回撤6%按持仓期盘中最高价→当日收盘价判定，盘中插针收盘收回不卖；跌破MA20按收盘价判定）<br><span style="color:var(--ink)">红线=策略净值（空仓持币）${bSeries.length?'，彩色虚线=所选指数':''}${ovPts?'，金色虚线=叠加对照版':''}</span></div>`+
-    `<div style="margin-top:12px"><b style="font-size:13px">轮动明细 · ${rpsVerLabel}</b> <span style="font-size:11px;color:var(--muted)">（卖出日在区间内或区间末持有，最近16轮；跨区间买入轮次标注「区间内收益」；用上方版本按钮切换基准/高开1%版）</span></div>`+(hld+trades||'<div class="note">该区间无交易</div>')+
+    `<div style="margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:13px">轮动明细</b>`+
+      `<span class="tabs" id="rpsTradeTabs" style="display:inline-flex"><button data-tmode="orig" class="${tradeMode==='orig'?'on':''}">基准+拦截版</button><button data-tmode="gap" class="${tradeMode==='gap'?'on':''}">高开+拦截版（防追高）</button></span>`+
+      `<span style="font-size:11px;color:var(--muted)">${rpsVerLabel} · 卖出日在区间内或区间末持有，最近16轮；跨区间买入轮次标注「区间内收益」</span></div>`+(hld+trades||'<div class="note">该区间无交易</div>')+
     (periodTrades.length>16?`<div class="note">区间内共 ${periodTrades.length} 轮，仅展示最近16轮</div>`:'')+
     safeSegBlock;
+    // 明细版本切换按钮（在明细区，与曲线版本解耦）
+    const tt=document.getElementById('rpsTradeTabs');
+    if(tt)tt.querySelectorAll('button').forEach(b=>{
+      b.onclick=()=>{tradeMode=b.dataset.tmode;render();};
+    });
   }
-  // 切换按钮: 策略版本 + 时间区间
+  // 切换按钮: 曲线区只保留"叠加对照版曲线"，版本切换已移至明细区
   const hasGap=RG&&RG.curve&&RG.curve.length;
   if(hasGap){
-    tabsEl.innerHTML=`<button data-mode="orig" class="${mode==='orig'?'on':''}">基准+拦截版</button><button data-mode="gap" class="${mode==='gap'?'on':''}">高开+拦截版（防追高）</button>`+
-      `<label style="margin-left:14px;font-size:12px;cursor:pointer;color:var(--muted)"><input type="checkbox" id="replayGapOverlay" ${showGap?'checked':''} style="vertical-align:middle"> 叠加对照版曲线</label>`;
-    tabsEl.querySelectorAll('button').forEach(b=>{
-      b.onclick=()=>{
-        tabsEl.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
-        mode=b.dataset.mode;render();
-      };
-    });
+    tabsEl.innerHTML=`<label style="font-size:12px;cursor:pointer;color:var(--muted)"><input type="checkbox" id="replayGapOverlay" ${showGap?'checked':''} style="vertical-align:middle"> 叠加对照版曲线（高开+拦截版）</label>`;
     const ovCb=document.getElementById('replayGapOverlay');
     if(ovCb)ovCb.onchange=()=>{showGap=ovCb.checked;render();};
   }else{tabsEl.style.display='none';}
