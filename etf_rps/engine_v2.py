@@ -565,6 +565,31 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
         }
 
     # 当日候选: 最新交易日趋势分排名与真正符合买入条件的候选(供看板"当日候选"面板)
+    # 2026-12-12 口径统一: "可买"/可下单候选表 = 完整买入条件
+    #   (RPS20>95 & RPS60>80 & 连续3日进RPS20前5 & 溢价≤5%), 与回测/backtest 及霸榜天数同口径。
+    def _streak5(code, i):
+        n = 0
+        for j in range(i, -1, -1):
+            if code in top5[j]:
+                n += 1
+            else:
+                break
+        return n
+
+    def _qualified_at(i):
+        r = snapshots[i]['rps']
+        order = sorted(trend[i].items(), key=lambda kv: kv[1], reverse=True)
+        out = []
+        for c, s in order:
+            rv = r.get(c, {})
+            if rv.get('20', 0) > 95 and rv.get('60', 0) > 80:
+                if _streak5(c, i) >= 3:
+                    pp = nav_premium(c, snapshots[i]['date'], snapshots[i]['px'].get(c))
+                    if pp is not None and pp > PREMIUM_THRESHOLD:
+                        continue
+                    out.append((c, s))
+        return out
+
     def _cand_entry(code, score, rank):
         r = snapshots[-1]['rps'].get(code, {})
         r20, r60 = r.get('20', 0), r.get('60', 0)
@@ -572,47 +597,54 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
         if len(snapshots) >= 2:
             prev_order = sorted(trend[-2].items(), key=lambda kv: kv[1], reverse=True)
             prev_rank = next((k for k, (cc, _) in enumerate(prev_order, 1) if cc == code), None)
+        st5 = _streak5(code, len(snapshots) - 1)
+        pp = nav_premium(code, snapshots[-1]['date'], snapshots[-1]['px'].get(code))
+        buy_ok = bool(r20 > 95 and r60 > 80 and st5 >= 3
+                      and (pp is None or pp <= PREMIUM_THRESHOLD))
         return {
             'code': code, 'name': names.get(code, code), 'rank': rank,
             'prevRank': prev_rank, 'score': round(score, 1),
             'r20': r20, 'r60': r60,
-            'buyOk': bool(r20 > 95 and r60 > 80),
+            'buyOk': buy_ok,
+            'streak5': st5,
             'inTop5': code in top5[-1],
         }
 
     ranked_all = sorted(trend[-1].items(), key=lambda kv: kv[1], reverse=True) if trend else []
     candidates = [_cand_entry(c, s, i) for i, (c, s) in enumerate(ranked_all[:6], 1)]
-    buyable = [(c, s) for c, s in ranked_all
-               if snapshots[-1]['rps'].get(c, {}).get('20', 0) > 95
-               and snapshots[-1]['rps'].get(c, {}).get('60', 0) > 80]
+    buyable = _qualified_at(len(snapshots) - 1) if snapshots else []
     buyable_candidates = [_cand_entry(c, s, i) for i, (c, s) in enumerate(buyable[:5], 1)]
 
     # 昨日"真正可下单候选"榜首今日去向: 供看板"明日候选"面板标记掉队/蝉联
-    # 口径=满足买入条件(RPS20>95 且 RPS60>80)的候选里趋势分第一, 与 buyableCandidates 一致;
-    # 不是全池趋势分第一(那可能 RPS60 不足、根本不能买)。今日名次也只在可下单榜里查,
-    # 若今日不再满足条件(掉队)则 curRank=None -> status=out。
-    def _buyable_at(i):
-        r = snapshots[i]['rps']
-        order = sorted(trend[i].items(), key=lambda kv: kv[1], reverse=True)
-        return [(c, s) for c, s in order
-                if r.get(c, {}).get('20', 0) > 95 and r.get(c, {}).get('60', 0) > 80]
+    # 口径=完整买入条件(同 _qualified_at), 与 buyableCandidates 一致。
+    # 若昨日无合格候选 -> nonePrev=True, 前端显示"昨日无合格榜首 → 今日新晋"。
     prev_top1 = None
-    if len(trend) >= 2:
-        bl_prev = _buyable_at(-2)
-        bl_cur = _buyable_at(-1)
+    if len(trend) >= 2 and len(snapshots) >= 2:
+        bl_prev = _qualified_at(len(snapshots) - 2)
+        bl_cur = buyable
+        prev_date = snapshots[-2]['date']
+        cur_date = snapshots[-1]['date']
         if bl_prev:
             pc, ps = bl_prev[0]
             cur_rank = next((i for i, (cc, _) in enumerate(bl_cur, 1) if cc == pc), None)
             cur_score = trend[-1].get(pc)
             prev_top1 = {
                 'code': pc, 'name': names.get(pc, pc),
-                'prevDate': snapshots[-2]['date'] if len(snapshots) >= 2 else '',
-                'curDate': snapshots[-1]['date'] if snapshots else '',
+                'prevDate': prev_date, 'curDate': cur_date,
                 'prevScore': round(ps, 1),
                 'curRank': cur_rank,                       # 今日可下单榜名次, None=已不满足/掉队
                 'curScore': round(cur_score, 1) if cur_score is not None else None,
                 'status': ('out' if cur_rank is None else
                            'hold' if cur_rank == 1 else 'dropped'),
+            }
+        else:
+            ct = bl_cur[0] if bl_cur else None
+            prev_top1 = {
+                'code': None, 'nonePrev': True,
+                'prevDate': prev_date, 'curDate': cur_date,
+                'curTop': ({'code': ct[0], 'name': names.get(ct[0], ct[0]),
+                            'score': round(ct[1], 1)} if ct else None),
+                'status': 'none',
             }
 
     result = {
