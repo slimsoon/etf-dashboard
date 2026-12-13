@@ -858,6 +858,12 @@ def load_momentum_results(names=None):
                     rank.setdefault(d, []).append([
                         int(r['rank']), c, names.get(c, c), float(r['score']),
                         round(float(r['m1']) * 100, 2), int(r.get('abs_ok', 0))])
+            # 精简(2026-12-13): 每日排名快照只留近一个月(30自然日,约23交易日)。
+            # 原471天约192KB; 明日候选只用末日、昨日榜首只用末2日, 均在近月内, 不受影响。
+            if rank:
+                _rk_last = max(rank.keys())
+                _rk_cut = (datetime.strptime(_rk_last, '%Y-%m-%d') - timedelta(days=30)).strftime('%Y-%m-%d')
+                rank = {d: v for d, v in rank.items() if d >= _rk_cut}
             out['ranking'] = rank
         except Exception as e:
             print(f'[momentum] 解析每日排名失败: {e}')
