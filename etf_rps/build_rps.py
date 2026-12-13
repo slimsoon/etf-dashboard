@@ -1283,6 +1283,7 @@ tr:hover td{background:#fafafa}
 <div class="panel" id="sec-archive"><h2>历史日报归档</h2><div class="arch-date" id="archDates"></div><div class="scroll"><table id="archTable"></table></div><div class="note" id="archNote"></div></div>
 <div class="panel use-card" id="sec-usage">
 <h2>策略适用性说明卡 · 什么行情用哪档 <span style="font-size:11px;color:var(--muted);font-weight:400">113池 / 无费逐日复利同源回测 · 隔离研究结论，非实盘承诺 · 点开看数据</span></h2>
+<div class="note" style="font-size:11px;margin-bottom:8px">下表结论已用 <b>premium ON / OFF 两种口径双跑验证</b>，核心排名（高开+拦截&gt;基准、震荡市只有动量高开正收益、暴跌段 RPS 高开最强）均不变；看板收益曲线一律显示 premium OFF 裸口径，实盘信号另留溢价闸门。</div>
 <div class="use-takeaway">
 <b>一句话结论</b>：<span class="pick">牛市</span>→RPS 基准+拦截（中位 +82.4%，碾压动量两版）｜<span class="pick">震荡市</span>→动量高开+拦截（四档唯一正收益、两年全胜；RPS 两版都亏）｜<span class="pick">熊市</span>→RPS 两版（2018/2026 大赚）。<b>防极端大跌</b>用 RPS 高开+拦截（创业板 −47.4% 那段唯一正收益 +8.65%）；<b>抓极端反弹</b>用动量高开+拦截（上涨段胜率 100%）。分水岭在"策略之间"而非"版本之间"，最稳做法与现役配置一致：<b>RPS 主用基准+拦截、动量主用高开+拦截</b>，不建议按市态频繁切换。动量基准版已降为对照参照，看板动量页主展示高开+拦截版。
 </div>
@@ -1362,7 +1363,8 @@ tr:hover td{background:#fafafa}
 <div id="momPerf"></div>
 <div class="note" id="momPerfNote"></div></div>
 
-<div class="panel" id="sec-mom-curves"><h2>净值曲线 <span style="font-size:11px;color:var(--muted);font-weight:400" id="momCurveMeta">固定参数 · 2025-01 起</span></h2>
+<div class="panel" id="sec-mom-curves"><h2>净值曲线 <span style="font-size:11px;color:var(--muted);font-weight:400" id="momCurveMeta">固定参数 · 2025-01 起 · premium OFF 裸口径</span></h2>
+<div class="note" style="font-size:11px;margin-bottom:8px">回测收益曲线统一采用 <b>premium OFF（不剔除溢价）</b>裸口径，衡量策略本身表现；实盘买入信号仍保留「溢价&gt;5% 放弃并顺延」闸门（见实时判定页）。两者分工：回测看策略裸表现、实盘多一道防追高保护。</div>
 <div class="replay-tabs" id="momRangeTabs"></div>
 <div class="bench-sel" id="momBench"></div>
 <div id="momCurve"></div>
@@ -1385,7 +1387,7 @@ tr:hover td{background:#fafafa}
 <b>3. 成交额缺口</b>：K线无成交额字段，3000 万流动性门槛用 <b>v×close</b> 估算；截面 amt20 属未来数据，未用于历史回测。<br>
 <b>4. 复权口径</b>：采用 long 源<b>自研 fix_split</b>（对单日涨跌&gt;20% 跳变归一化），非标准前复权；分红除息类小跳变未处理，可能影响长期动量。<br>
 <b>5. 执行假设</b>：<b>买入</b>＝T 日收盘出信号、T+1 开盘价成交；<b>卖出</b>＝平仓条件触发当日收盘价成交（2026-12-12 拍板改为与 RPS 轮动一致，原为 T+1 开盘卖）；含佣金万2.5（最低5元）与滑点 0.05%；成交失败保留原持仓并记录，下一交易日继续处理。<br>
-<b>6. 高溢价过滤口径</b>：单位净值取东方财富历史净值（2024-12 起全池138只），溢价率＝T日收盘价/T日单位净值−1，&gt;5% 剔除并顺延下一名；T日净值近似盘中IOPV（实盘以交易软件实时溢价率为准），净值缺失不过滤。回测剔除记录见绩效报告的「高溢价剔除记录」。
+<b>6. 溢价过滤：回测 OFF / 实盘 ON（2026-12-13 拍板）</b>：<b>回测收益曲线统一 premium OFF</b>（不剔除溢价）——因净值数据仅 2024-12 起，且「顺延下一名」会彻底改变单标的持仓路径、把绝对收益放大失真（例：动量基准 2026 年在 ON 下 +118.6%、OFF 下仅 +23.8%，ON 的虚高是顺延踩中牛股的运气，不是策略能力）；OFF 下高开+拦截反而反超基准（+43.1% vs +23.8%）。<b>实盘买入信号仍开启溢价闸门</b>：单位净值取东方财富历史净值（2024-12 起全池138只），溢价率＝T日收盘价/T日单位净值−1，&gt;5% 剔除并顺延下一名；T日净值近似盘中IOPV（实盘以交易软件实时溢价率为准），净值缺失不过滤。结论：两种口径下核心排名（高开+拦截&gt;基准、RPS&gt;动量、震荡市只有动量高开正收益）均不变，策略选择不受影响。
 </div></div>
 </div>
 <div class="footer" id="footer"></div>
