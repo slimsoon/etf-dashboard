@@ -484,6 +484,19 @@ def main():
         'history': [{'date': h['date'], 'title': h['date']+' ETF RPS 日报'} for h in reversed(history)],
         'poolSize': len(codes),
     }
+    # 真实收盘价映射 {code: {date: close}}：供「区间末持有卡」按真实个券价格算浮盈/现价，
+    # 不用账户权益曲线反推(那会把账户综合收益当成个券浮盈, 现价也会失真)。
+    payload['pxMap'] = {
+        c: {b['d']: b['c'] for b in bars if b.get('d') and b.get('c')}
+        for c, bars in klines.items() if isinstance(bars, list)
+    }
+    # 净值最新日期：供溢价徽章旁标注「净值截至 X 日」，提示溢价口径的数据新鲜度。
+    try:
+        _navdates = [d for v in json.load(open(os.path.join(DATA, 'nav_all.json'), encoding='utf-8')).values()
+                     if isinstance(v, dict) and v for d in v]
+        payload['navDate'] = max(_navdates) if _navdates else None
+    except Exception:
+        payload['navDate'] = None
     # 注入回测/归档数据
     replay_path = os.path.join(DATA, 'replay_cache.json')
     rps_hist_path = os.path.join(DATA, 'rps_history.json')
@@ -1798,7 +1811,8 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
 
   // 买入判定（标题直接显示截面第一的溢价，超限红色警示）
   const _prem=(typeof B.premium==='number')?B.premium:null;
-  const _premBadge=_prem==null?'':`<span style="margin-left:8px;font-size:12px;font-weight:700;color:${_prem>5?'var(--red)':'var(--green)'}">本ETF溢价 ${_prem>0?'+':''}${fmt(_prem)}%${_prem>5?' ⚠高溢价禁买':''}</span>`;
+  const _navDateTip=D.navDate?`（净值截至 ${D.navDate}）`:'';
+  const _premBadge=_prem==null?'':`<span style="margin-left:8px;font-size:12px;font-weight:700;color:${_prem>5?'var(--red)':'var(--green)'}">本ETF溢价 ${_prem>0?'+':''}${fmt(_prem)}%<span style="font-weight:400;font-size:11px;color:var(--muted)"> ${_navDateTip}</span>${_prem>5?' ⚠高溢价禁买':''}</span>`;
   html+=`<div class="live-sec-title"><span class="live-dot"></span>买入条件实时判定 <span class="live-sub">${B.code?((B.name||'')+' '+B.code+' · RPS20 '+fmt(B.r20)+' / RPS60 '+fmt(B.r60)+' · 连续前5 '+(B.streak5||0)+'天 · 趋势分 '+fmt(B.score)):'无截面数据'}${_premBadge}</span></div>`+
     `<div class="live-buy-head"><span class="live-verdict ${vc}">${B.verdict||'—'}</span>`+
     `<span style="font-size:12px;color:var(--muted)">${B.isHolding?'当前持仓，先等卖出信号':'截面筛选 · 溢价>5%剔除后顺延'}</span></div>`;
@@ -2082,9 +2096,14 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   const holdSrc = futureSellT ? {t:futureSellT} : (holdingAtEnd?{t:holdingAtEnd,fromHolding:true}:null);
   if(holdSrc){
     const H=holdSrc.t, fromHolding=!!holdSrc.fromHolding;
+    // 【2026-12-13 修复】持有中浮盈/现价一律用真实个券收盘价，不用账户权益曲线反推。
+    // 优先区间末当天真实收盘价(pxMap)，其次 holding.last_px，最后才回退权益口径(仅历史轮次缺价时)。
+    const pxAt=(code,d)=>{const m=(D.pxMap||{})[code];return m?m[d]:null;};
+    const realEndPx=pxAt(H.code,endD)||H.last_px||null;
     const buyEq=eqAtDate(H.buy), endEq=eqAtDate(endD);
-    const pnl=(buyEq&&endEq)?((endEq/buyEq-1)*100):((H.last_px&&H.buy_px)?(H.last_px/H.buy_px-1)*100:0);
-    const curPx=(H.buy_px&&pnl!=null)?(Number(H.buy_px)*(1+pnl/100)).toFixed(3):(H.last_px||H.buy_px);
+    const pnl=(H.buy_px&&realEndPx)?((realEndPx/H.buy_px-1)*100)
+      :((buyEq&&endEq)?((endEq/buyEq-1)*100):0);
+    const curPx=realEndPx||((H.buy_px&&pnl!=null)?(Number(H.buy_px)*(1+pnl/100)).toFixed(3):H.buy_px);
     const peakV=H.peak||null;
     const dd=(peakV&&curPx)?(peakV-curPx)/peakV*100:0;
     const stopPx=peakV?(peakV*0.94).toFixed(3):'—';
@@ -2101,7 +2120,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
         <span class="px">止损线 <b>${stopPx}</b>（回撤6%）</span>
       </div>
       ${sigBar(H)}
-      <div style="color:var(--muted);margin-top:4px;font-size:11px">浮盈按区间末权益口径（与净值曲线同口径）${peakV?' · 持仓期最高 '+peakV+' · 当前回撤 '+fmt(dd)+'%':''} · ${H.t0?'T+0 可当日回转':'T+1 次日才可卖'}${fromHolding?' · 区间末仍持有中':''}</div>
+      <div style="color:var(--muted);margin-top:4px;font-size:11px">浮盈/现价按真实个券收盘价（区间末真实价，非账户权益口径）${peakV?' · 持仓期最高 '+peakV+' · 当前回撤 '+fmt(dd)+'%':''} · ${H.t0?'T+0 可当日回转':'T+1 次日才可卖'}${fromHolding?' · 区间末仍持有中':''}</div>
     </div>`;
   }
   const trades=periodTrades.filter(t=>!t.viewHolding).slice(0,16).map(t=>{
@@ -2256,7 +2275,8 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   // 买入判定（标题直接显示截面第一的溢价，超限红色警示）
   const _mPremChk=(B.checks||[]).find(c=>String(c.k).indexOf('溢价')>=0);
   const _mPremVal=_mPremChk?parseFloat(String(_mPremChk.cur).replace(/[^-\d.]/g,'')):null;
-  const _mPremBadge=(_mPremVal==null||isNaN(_mPremVal))?'':`<span style="margin-left:8px;font-size:12px;font-weight:700;color:${_mPremVal>5?'var(--red)':'var(--green)'}">本ETF溢价 ${_mPremVal>0?'+':''}${fmt(_mPremVal)}%${_mPremVal>5?' ⚠高溢价禁买':''}</span>`;
+  const _mNavDateTip=D.navDate?`（净值截至 ${D.navDate}）`:'';
+  const _mPremBadge=(_mPremVal==null||isNaN(_mPremVal))?'':`<span style="margin-left:8px;font-size:12px;font-weight:700;color:${_mPremVal>5?'var(--red)':'var(--green)'}">本ETF溢价 ${_mPremVal>0?'+':''}${fmt(_mPremVal)}%<span style="font-weight:400;font-size:11px;color:var(--muted)"> ${_mNavDateTip}</span>${_mPremVal>5?' ⚠高溢价禁买':''}</span>`;
   // 买入判定
   if(B.code){
     html+=`<div class="live-sec-title"><span class="live-dot"></span>买入条件实时判定 <span class="live-sub">末日截面第一 · ${B.name||''} ${B.code||''} · 评分 ${fmt(B.score)} · 20日 ${B.m1>0?'+':''}${fmt(B.m1)}%${_mPremBadge}</span></div>`+
@@ -2269,7 +2289,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const premChk=(B.checks||[]).find(c=>String(c.k).indexOf('溢价')>=0);
     if(premChk&&!premChk.pass){
       html+=`<div style="margin-top:9px;padding:9px 11px;border:1px solid var(--red);border-left:4px solid var(--red);border-radius:7px;background:rgba(214,40,40,.06);font-size:12px">`+
-        `<b style="color:var(--red)">⚠ 高溢价风险提示</b>：截面第一 <b>${B.code||''} ${B.name||''}</b> 当前溢价 <b style="color:var(--red)">${premChk.cur}</b>（阈值 ${premChk.thr}），<b>实盘禁止追买</b>——须放弃该信号并按评分顺延下一只合格 ETF；净值缺失时虽不过滤，但跨境/QDII 类请自行核对交易软件实时溢价率后再下单。<br>`+
+        `<b style="color:var(--red)">⚠ 高溢价风险提示</b>：截面第一 <b>${B.code||''} ${B.name||''}</b> 当前溢价 <b style="color:var(--red)">${premChk.cur}</b>（阈值 ${premChk.thr}${D.navDate?'，净值截至 '+D.navDate:''}），<b>实盘禁止追买</b>——须放弃该信号并按评分顺延下一只合格 ETF；净值为盘后数据、盘中以交易软件实时 IOPV 为准，净值缺失时虽不过滤，跨境/QDII 类请自行核对实时溢价率后再下单。<br>`+
         `<span style="color:var(--muted)">注：净值曲线为 premium OFF 裸口径（不剔除溢价，衡量策略本身）；实盘信号另设此溢价闸门防追高，两者分工不同。</span></div>`;
     }
   }else{
@@ -2640,13 +2660,16 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
           const e0=eqAt(bounds.s),e1=eqAt(r.sell);
           r.rangeRet=(e0&&e1)?((e1/e0-1)*100):null;
         }
-        if(r.viewHolding){ // 区间末持有：浮盈 = 区间末权益÷买入日权益−1（无费口径）
+        if(r.viewHolding){ // 【2026-12-13 修复】区间末持有：浮盈/现价用真实个券收盘价，不用账户权益反推。
+          const pxAt=(code,d)=>{const m=(D.pxMap||{})[code];return m?m[d]:null;};
+          const endPx=pxAt(r.code,bounds.e);
           const e0=eqAt(r.buy>=bounds.s?r.buy:bounds.s),e1=eqAt(bounds.e);
-          r.floatPnl=(e0&&e1)?((e1/e0-1)*100):null;
+          r.floatPnl=(r.buyPx&&endPx)?((endPx/r.buyPx-1)*100)
+            :((e0&&e1)?((e1/e0-1)*100):null);
           // 持有交易日数 = 买入成交日之后到区间末的曲线点数
           r.holdDays=nf.filter(p=>p.d>r.buy&&p.d<=bounds.e).length;
-          // 现价 = 买入价 × (1+浮盈比例)
-          r.lastPx=r.buyPx&&r.floatPnl!=null?(parseFloat(r.buyPx)*(1+r.floatPnl/100)).toFixed(4):null;
+          // 现价 = 区间末真实收盘价（缺价才回退买入价×(1+浮盈)）
+          r.lastPx=endPx||(r.buyPx&&r.floatPnl!=null?(parseFloat(r.buyPx)*(1+r.floatPnl/100)).toFixed(4):null);
         }
       });
     }else{
