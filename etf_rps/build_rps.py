@@ -538,13 +538,20 @@ def main():
             x = obj.get(key)
             if isinstance(x, dict) and x.get('code') and x.get('name') == x.get('code'):
                 x['name'] = names.get(x['code'], x['code'])
-        # 候选表: name==code 的历史遗留(明日候选/真正可下单候选), 统一用 names 补 ETF 名称
-        for key in ('candidates', 'buyableCandidates'):
+        # 列表型展示字段: name==code 的历史遗留, 统一用 names 补 ETF 名称
+        # 覆盖 候选表/交易明细/溢价剔除/追高拦截/高开放弃 明细, 避免看板任何位置出现"代码 代码"
+        for key in ('candidates', 'buyableCandidates', 'trades',
+                    'premiumFiltered', 'run10Blocked', 'skippedGaps'):
             lst = obj.get(key)
             if isinstance(lst, list):
                 for x in lst:
                     if isinstance(x, dict) and x.get('code') and x.get('name') == x.get('code'):
                         x['name'] = names.get(x['code'], x['code'])
+        # 嵌套: 昨日榜一 curTop
+        _pt = obj.get('prevTop1')
+        _ct = _pt.get('curTop') if isinstance(_pt, dict) else None
+        if isinstance(_ct, dict) and _ct.get('code') and _ct.get('name') == _ct.get('code'):
+            _ct['name'] = names.get(_ct['code'], _ct['code'])
         p = obj.get('pending')
         if isinstance(p, dict) and p.get('code'):
             sd = p.get('signalDate') or p.get('sigDate') or p.get('date')
