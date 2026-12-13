@@ -535,6 +535,13 @@ def main():
             x = obj.get(key)
             if isinstance(x, dict) and x.get('code') and x.get('name') == x.get('code'):
                 x['name'] = names.get(x['code'], x['code'])
+        # 候选表: name==code 的历史遗留(明日候选/真正可下单候选), 统一用 names 补 ETF 名称
+        for key in ('candidates', 'buyableCandidates'):
+            lst = obj.get(key)
+            if isinstance(lst, list):
+                for x in lst:
+                    if isinstance(x, dict) and x.get('code') and x.get('name') == x.get('code'):
+                        x['name'] = names.get(x['code'], x['code'])
         p = obj.get('pending')
         if isinstance(p, dict) and p.get('code'):
             sd = p.get('signalDate') or p.get('sigDate') or p.get('date')
