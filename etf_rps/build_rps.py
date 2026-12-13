@@ -487,14 +487,47 @@ def main():
     # 注入回测/归档数据
     replay_path = os.path.join(DATA, 'replay_cache.json')
     rps_hist_path = os.path.join(DATA, 'rps_history.json')
+    # 溢价补算：给待买信号(pending)附信号日溢价, 供买入信号卡直接展示「本ETF溢价X%」。
+    # 口径=信号日收盘价/当日单位净值−1(same, 与实盘闸门一致), 净值/价格缺失则留空。
+    import bisect as _bisect
+    _nav_path = os.path.join(DATA, 'nav_all.json')
+    _navmap = json.load(open(_nav_path, encoding='utf-8')) if os.path.exists(_nav_path) else {}
+    def _premium_of(code, sig_date):
+        if not code or not sig_date or code not in _navmap:
+            return None
+        vals = _navmap[code]
+        ds = sorted(vals.keys()); i = _bisect.bisect_right(ds, sig_date) - 1
+        if i < 0: return None
+        nav = vals[ds[i]]
+        bars = {b['d']: b for b in klines.get(code, [])}
+        bar = bars.get(sig_date)
+        if not bar or not bar.get('c') or not nav or nav <= 0:
+            return None
+        return round((bar['c'] / nav - 1) * 100, 2)
+    def _fix_names(obj):
+        """补全 replay 缓存展示字段: name==code 时用 names 补名称; pending 附信号日溢价。
+        仅改展示字段, 不动任何信号/收益。"""
+        if not isinstance(obj, dict):
+            return obj
+        for key in ('holding', 'pending'):
+            x = obj.get(key)
+            if isinstance(x, dict) and x.get('code') and x.get('name') == x.get('code'):
+                x['name'] = names.get(x['code'], x['code'])
+        p = obj.get('pending')
+        if isinstance(p, dict) and p.get('code'):
+            sd = p.get('signalDate') or p.get('sigDate') or p.get('date')
+            pr = _premium_of(p['code'], sd)
+            if pr is not None:
+                p['premium'] = pr
+        return obj
     if os.path.exists(replay_path):
-        try: payload['replay'] = json.load(open(replay_path, encoding='utf-8'))
+        try: payload['replay'] = _fix_names(json.load(open(replay_path, encoding='utf-8')))
         except Exception: payload['replay'] = None
     else:
         payload['replay'] = None
     replay_gap_path = os.path.join(DATA, 'replay_gap_cache.json')
     if os.path.exists(replay_gap_path):
-        try: payload['replayGap'] = json.load(open(replay_gap_path, encoding='utf-8'))
+        try: payload['replayGap'] = _fix_names(json.load(open(replay_gap_path, encoding='utf-8')))
         except Exception: payload['replayGap'] = None
     else:
         payload['replayGap'] = None
@@ -1763,8 +1796,10 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   let html=`<div class="live-wrap">`+
     `<div class="live-banner"><b>⚠ 辅助预判</b>：数据截至 <b>${L.date||'-'}</b>（生成 ${L.generatedAt||'-'}）。盘中/尾盘数值会随价格变化，<b>一切以收盘确认为准</b>；本面板不触发交易、不改回测与执行口径。<span class="lv-date">卖出后才切换 · T日确认 / T+1开盘</span></div>`;
 
-  // 买入判定
-  html+=`<div class="live-sec-title"><span class="live-dot"></span>买入条件实时判定 <span class="live-sub">${B.code?((B.name||'')+' '+B.code+' · RPS20 '+fmt(B.r20)+' / RPS60 '+fmt(B.r60)+' · 连续前5 '+(B.streak5||0)+'天 · 趋势分 '+fmt(B.score)):'无截面数据'}</span></div>`+
+  // 买入判定（标题直接显示截面第一的溢价，超限红色警示）
+  const _prem=(typeof B.premium==='number')?B.premium:null;
+  const _premBadge=_prem==null?'':`<span style="margin-left:8px;font-size:12px;font-weight:700;color:${_prem>5?'var(--red)':'var(--green)'}">本ETF溢价 ${_prem>0?'+':''}${fmt(_prem)}%${_prem>5?' ⚠高溢价禁买':''}</span>`;
+  html+=`<div class="live-sec-title"><span class="live-dot"></span>买入条件实时判定 <span class="live-sub">${B.code?((B.name||'')+' '+B.code+' · RPS20 '+fmt(B.r20)+' / RPS60 '+fmt(B.r60)+' · 连续前5 '+(B.streak5||0)+'天 · 趋势分 '+fmt(B.score)):'无截面数据'}${_premBadge}</span></div>`+
     `<div class="live-buy-head"><span class="live-verdict ${vc}">${B.verdict||'—'}</span>`+
     `<span style="font-size:12px;color:var(--muted)">${B.isHolding?'当前持仓，先等卖出信号':'截面筛选 · 溢价>5%剔除后顺延'}</span></div>`;
   if(B.code){
@@ -1826,6 +1861,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
         `<div class="bsig-kv"><div class="k">信号 RPS60</div><div class="v up">${fmt(p.sigR60)}</div></div>`+
         `<div class="bsig-kv"><div class="k">连续前5天数</div><div class="v">${p.sigStreak5||0} 天</div></div>`+
         `<div class="bsig-kv"><div class="k">趋势分</div><div class="v">${Number(p.sigScore||0).toFixed(1)}</div></div>`+
+        (p.premium!=null?`<div class="bsig-kv"><div class="k">信号日溢价</div><div class="v ${p.premium>5?'down':'up'}" title="收盘价/当日单位净值−1">${p.premium>0?'+':''}${fmt(p.premium)}%${p.premium>5?' ⚠高溢价禁买':''}</div></div>`:'')+
         r10Txt+
       `</div>`+
       `<div class="note" style="margin-top:10px">${gapTxt}</div>`;
@@ -2217,14 +2253,25 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   let html=`<div class="live-wrap">`+
     `<div class="live-banner"><b>⚠ 辅助预判</b>：数据截至 <b>${L.date||'-'}</b>（生成 ${L.generatedAt||'-'}）。盘中/尾盘数值会随价格变化，<b>一切以收盘确认为准</b>；本面板不触发交易、不改回测与执行口径。<span class="lv-date">买入T日确认/T+1开盘 · 卖出触发当日收盘</span></div>`;
 
+  // 买入判定（标题直接显示截面第一的溢价，超限红色警示）
+  const _mPremChk=(B.checks||[]).find(c=>String(c.k).indexOf('溢价')>=0);
+  const _mPremVal=_mPremChk?parseFloat(String(_mPremChk.cur).replace(/[^-\d.]/g,'')):null;
+  const _mPremBadge=(_mPremVal==null||isNaN(_mPremVal))?'':`<span style="margin-left:8px;font-size:12px;font-weight:700;color:${_mPremVal>5?'var(--red)':'var(--green)'}">本ETF溢价 ${_mPremVal>0?'+':''}${fmt(_mPremVal)}%${_mPremVal>5?' ⚠高溢价禁买':''}</span>`;
   // 买入判定
   if(B.code){
-    html+=`<div class="live-sec-title"><span class="live-dot"></span>买入条件实时判定 <span class="live-sub">末日截面第一 · ${B.name||''} ${B.code||''} · 评分 ${fmt(B.score)} · 20日 ${B.m1>0?'+':''}${fmt(B.m1)}%</span></div>`+
+    html+=`<div class="live-sec-title"><span class="live-dot"></span>买入条件实时判定 <span class="live-sub">末日截面第一 · ${B.name||''} ${B.code||''} · 评分 ${fmt(B.score)} · 20日 ${B.m1>0?'+':''}${fmt(B.m1)}%${_mPremBadge}</span></div>`+
       `<div class="live-buy-head"><span class="live-verdict ${vc}">${B.verdict||'—'}</span>`+
       `<span style="font-size:12px;color:var(--muted)">截面第 ${B.rank||'-'} 名 · ${B.allPass?'7 项全过':'存在未过条件'}</span></div>`+
       `<div class="live-checks">`+
         (B.checks||[]).map(c=>`<div class="live-check ${c.pass?'pass':'fail'}"><span class="ck-ico">${c.pass?'✓':'×'}</span><span class="ck-name">${c.k}</span><span class="ck-val">${c.cur} / ${c.thr}</span></div>`).join('')+
       `</div>`;
+    // 高溢价风险醒目提示：溢价>5% 时实盘放弃该信号（回测曲线仍按 premium OFF 裸口径）
+    const premChk=(B.checks||[]).find(c=>String(c.k).indexOf('溢价')>=0);
+    if(premChk&&!premChk.pass){
+      html+=`<div style="margin-top:9px;padding:9px 11px;border:1px solid var(--red);border-left:4px solid var(--red);border-radius:7px;background:rgba(214,40,40,.06);font-size:12px">`+
+        `<b style="color:var(--red)">⚠ 高溢价风险提示</b>：截面第一 <b>${B.code||''} ${B.name||''}</b> 当前溢价 <b style="color:var(--red)">${premChk.cur}</b>（阈值 ${premChk.thr}），<b>实盘禁止追买</b>——须放弃该信号并按评分顺延下一只合格 ETF；净值缺失时虽不过滤，但跨境/QDII 类请自行核对交易软件实时溢价率后再下单。<br>`+
+        `<span style="color:var(--muted)">注：净值曲线为 premium OFF 裸口径（不剔除溢价，衡量策略本身）；实盘信号另设此溢价闸门防追高，两者分工不同。</span></div>`;
+    }
   }else{
     html+=`<div class="live-sec-title"><span class="live-dot"></span>买入条件实时判定 <span class="live-sub">无截面数据</span></div>`+
       `<div class="note">当日排名截面缺失，无法判定买入条件。</div>`;
@@ -2669,8 +2716,19 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       `<b>收益</b>=无费口径整轮收益（无滑点卖原价÷无滑点买原价−1，已剔除滑点，与页面展示的买入/卖出价自洽；如513290显示+1.27%）；<b>买入/卖出价</b>=无滑点原价（如收盘1.996而非含滑点1.9950）。区间明细按<b>卖出日</b>筛选（跨区间买入的轮次也会列出并标注"区间内收益"=区间起点权益→卖出日权益，与曲线同口径）；<b>持有中</b>浮盈=区间末权益÷买入日权益−1，现价=买入价×(1+浮盈)。全部成交 ${allTrades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
   };
   const mtTabs=document.getElementById('momTradeTabs');
-  // 基准版退为参照：交易明细只展示现役高开+拦截版，不再提供版本切换
-  mtTabs.style.display='none';
+  // 交易明细版本切换：基准版 + 高开+拦截版（2026-12-13 用户要求加回基准版对照）
+  if(gapAvail){
+    mtTabs.style.display='';
+    mtTabs.innerHTML=`<button data-mm="base" class="${momTradeMode==='base'?'on':''}">基准版</button>`+
+      `<button data-mm="gap" class="${momTradeMode==='gap'?'on':''}">高开+拦截版（现役）</button>`;
+    Array.from(mtTabs.querySelectorAll('button')).forEach(b=>{
+      b.onclick=()=>{ momTradeMode=b.dataset.mm;
+        Array.from(mtTabs.querySelectorAll('button')).forEach(x=>x.classList.toggle('on',x===b));
+        renderMomTrades(); };
+    });
+  }else{
+    mtTabs.style.display='none';
+  }
   renderMomTrades();
 
   // ---- 每日排名 Top10 ----
