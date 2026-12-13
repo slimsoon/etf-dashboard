@@ -17,6 +17,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, 'data')
 CODES_JSON = os.path.join(DATA, 'codes.json')
 KLINE_CACHE = os.path.join(DATA, 'kline_cache.json')
+KLINE_LONG = os.path.join(DATA, 'kline_long.json')  # 动量回测同源收盘价(算10日涨幅%)
 INDEX_CACHE = os.path.join(DATA, 'index_curves_cache.json')  # 指数对比曲线缓存：抓失败时兜底, 避免前端指数对比消失
 HISTORY_JSON = os.path.join(DATA, 'history.json')
 RPS_HIST_JSON = os.path.join(DATA, 'rps_history.json')
@@ -570,15 +571,48 @@ def main():
     if os.path.exists(rps_hist_path):
         try:
             snaps = json.load(open(rps_hist_path, encoding='utf-8'))
-            # 归档: 每个交易日的 RPS20 前10 + 日期, 供历史日报归档回看(保持原样)
+            # 归档: 每个交易日的 RPS20 前10 + 日期, 供历史日报归档回看
+            # 2026-12-13: 每行补 trend(趋势分, 与强度榜同口径) / ret10 / ret20(收盘价涨幅), 按趋势分倒序
             archive = []
-            for s in snaps:
+            # 预计算每日 code->RPS20名次, 供趋势分中的"连续前10天数"使用
+            _day_rank = [{c: i + 1 for i, (c, _v) in enumerate(
+                sorted(s['rps'].items(), key=lambda kv: kv[1].get('20', 0), reverse=True))}
+                for s in snaps]
+
+            def _arch_streaks(si, code):
+                """截至第si个快照(含当日)的连续强势(rps20>=90)/连续前10天数。"""
+                st = t10 = 0
+                for j in range(si, -1, -1):
+                    if snaps[j]['rps'].get(code, {}).get('20', 0) >= 90:
+                        st += 1
+                    else:
+                        break
+                for j in range(si, -1, -1):
+                    if _day_rank[j].get(code, 999) <= 10:
+                        t10 += 1
+                    else:
+                        break
+                return st, t10
+
+            for si, s in enumerate(snaps):
                 order = sorted(s['rps'].items(), key=lambda kv: kv[1].get('20', 0), reverse=True)[:10]
-                archive.append({
-                    'date': s['date'],
-                    'rows': [{'code': c, 'name': names.get(c, c), 'theme': classify_theme(names.get(c, c)),
-                              'rps': v} for c, v in order],
-                })
+                rows = []
+                for c, v in order:
+                    rps_int = {int(k): x for k, x in v.items()}
+                    st, t10 = _arch_streaks(si, c)
+                    trend = trend_score(rps_int, st, t10)
+                    px = s.get('px', {})
+                    p_now = px.get(c)
+                    p10 = snaps[si - 10].get('px', {}).get(c) if si >= 10 else None
+                    p20 = snaps[si - 20].get('px', {}).get(c) if si >= 20 else None
+                    ret10 = round((p_now / p10 - 1) * 100, 2) if p_now and p10 else None
+                    ret20 = round((p_now / p20 - 1) * 100, 2) if p_now and p20 else None
+                    rows.append({'code': c, 'name': names.get(c, c),
+                                 'theme': classify_theme(names.get(c, c)),
+                                 'rps': v, 'trend': trend, 'ret10': ret10, 'ret20': ret20})
+                # 归档按趋势分倒序(同分再按 RPS20 倒序), 满足"趋势分倒序排序"
+                rows.sort(key=lambda r: (-r['trend'], -r['rps'].get('20', 0)))
+                archive.append({'date': s['date'], 'rows': rows})
             # 只保留近一个月归档(2026-12-13精简: 原471天占825KB, 用户要求近一个月)。
             # 以最新归档日为基准往前30自然日(约23个交易日), 前端"历史归档"可回看最近一个月日报。
             if archive:
@@ -856,15 +890,36 @@ def load_momentum_results(names=None):
     rk_path = os.path.join(MOM_RESULTS, 'daily_ranking.csv')
     if os.path.exists(rk_path):
         try:
+            # 用动量同源 kline_long 收盘价算 10 日涨幅%(与 m1=20日涨幅同口径)。
+            # row: [rank, code, name, score, m1*100, abs_ok, theme, ret10]
+            _klm = None
+            if os.path.exists(KLINE_LONG):
+                _klall = json.load(open(KLINE_LONG, encoding='utf-8'))
+                _klm = {c: {b['d']: i for i, b in enumerate(bars)}
+                        for c, bars in _klall.items() if bars}
+            else:
+                _klall = {}
+
+            def _ret10_of(d, c):
+                if _klm is None or c not in _klm or d not in _klm[c]:
+                    return None
+                bars = _klall[c]
+                i = _klm[c][d]
+                if i < 10 or not bars[i - 10]['c']:
+                    return None
+                return round((bars[i]['c'] / bars[i - 10]['c'] - 1) * 100, 2)
+
             rank = {}
             with open(rk_path, encoding='utf-8-sig') as f:
                 for r in csv.DictReader(f):
                     d, c = r.get('date', ''), r.get('code', '')
                     if not d or int(r.get('rank', 999)) > 10:
                         continue
+                    nm = names.get(c, c)
                     rank.setdefault(d, []).append([
-                        int(r['rank']), c, names.get(c, c), float(r['score']),
-                        round(float(r['m1']) * 100, 2), int(r.get('abs_ok', 0))])
+                        int(r['rank']), c, nm, float(r['score']),
+                        round(float(r['m1']) * 100, 2), int(r.get('abs_ok', 0)),
+                        classify_theme(nm), _ret10_of(d, c)])
             # 精简(2026-12-13): 每日排名快照只留近一个月(30自然日,约23交易日)。
             # 原471天约192KB; 明日候选只用末日、昨日榜首只用末2日, 均在近月内, 不受影响。
             if rank:
@@ -1346,7 +1401,7 @@ tr:hover td{background:#fafafa}
 <p><b>本页其他指标</b>：<br>
 • <b>短线异动预警</b>：潜伏＝RPS5≥85 且 RPS10≥70 但 RPS20&lt;60（早于趋势形成）；确认＝RPS3≥90、RPS5≥85、RPS10≥80（多周期共振）。5日/10日＝实际涨幅，评分＝上面的强度榜趋势分，下方进度条＝RPS5 强度（满格 100）。<br>
 • <b>主题地图</b>：统计 RPS20 前 40 只 ETF 的主题分布；「N只」为主题内数量，「RPS均」为主题内 RPS20 均值，红色标签表示均值≥90。<br>
-• <b>历史日报归档</b>：每日 RPS20 前十的快照，可点击日期回看，用来观察主线是否持续。</p>
+• <b>历史日报归档</b>：每日 RPS20 前十的快照，按趋势分（八周期RPS之和＋连续强势/前10天数加分，与强度榜同口径）倒序，并附 10/20 日涨幅%，可点击日期回看，用来观察主线是否持续。</p>
 <p><b>使用顺序</b>：先在强度榜 / 预警里找方向和强势天数 → 再到「RPS轮动」看有没有待买信号 → 由买入信号和卖出条件决定实际操作。</p>
 </div></details>
 </div>
@@ -2271,9 +2326,10 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   const render=()=>{
     Array.from(el.children).forEach((b,i)=>b.classList.toggle('on',i===cur));
     const day=A[cur];
-    tbl.innerHTML='<thead><tr><th>#</th><th>代码</th><th>名称</th><th>主题</th><th>RPS20</th><th>RPS10</th><th>RPS5</th><th>RPS60</th></tr></thead><tbody>'+
-      day.rows.map((r,i)=>`<tr><td>${i+1}</td><td class="code">${r.code}</td><td>${r.name}</td><td>${r.theme}</td><td class="up">${fmt(r.rps[20])}</td><td>${fmt(r.rps[10])}</td><td>${fmt(r.rps[5])}</td><td>${fmt(r.rps[60])}</td></tr>`).join('')+'</tbody>';
-    document.getElementById('archNote').textContent=`${day.date} · RPS20 前十 · 点击查看其他交易日（共 ${A.length} 天）`;
+    const pctCell=(v)=>v==null?'—':`<span class="${v>0?'up':v<0?'down':''}">${v>0?'+':''}${v.toFixed(2)}</span>`;
+    tbl.innerHTML='<thead><tr><th>#</th><th>代码</th><th>名称</th><th>主题</th><th title="与强度榜同口径：8周期RPS之和+连续强势×6+连续前10×4，本表按此倒序">趋势分 ⓘ</th><th title="收盘价÷10交易日前收盘价−1">10日涨幅% ⓘ</th><th title="收盘价÷20交易日前收盘价−1">20日涨幅% ⓘ</th><th>RPS20</th><th>RPS10</th><th>RPS5</th><th>RPS60</th></tr></thead><tbody>'+
+      day.rows.map((r,i)=>`<tr><td>${i+1}</td><td class="code">${r.code}</td><td>${r.name}</td><td>${r.theme}</td><td class="up">${fmt2(r.trend)}</td><td>${pctCell(r.ret10)}</td><td>${pctCell(r.ret20)}</td><td class="up">${fmt(r.rps[20])}</td><td>${fmt(r.rps[10])}</td><td>${fmt(r.rps[5])}</td><td>${fmt(r.rps[60])}</td></tr>`).join('')+'</tbody>';
+    document.getElementById('archNote').textContent=`${day.date} · RPS20 前十 · 按趋势分倒序 · 点击查看其他交易日（共 ${A.length} 天）`;
   };
   A.forEach((d,i)=>{const b=document.createElement('button');b.textContent=d.date.slice(5);b.title=d.date;b.onclick=()=>{cur=i;render();};el.appendChild(b);});
   render();
@@ -2787,10 +2843,13 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   let cur=0;
   const renderRank=()=>{
     Array.from(elDates.children).forEach((b,i)=>b.classList.toggle('on',i===cur));
-    const d=dates[cur], rows=rank[d]||[];
-    tbl.innerHTML='<thead><tr><th title="当日横截面名次">#</th><th>代码</th><th>名称</th><th title="五指标百分位加权得分0-100，开仓门槛≥75">评分 ⓘ</th><th title="M1：当前收盘价÷20日前收盘价−1">20日涨幅% ⓘ</th><th title="5项趋势条件是否全部通过（详见绩效区指标释义）">绝对动量 ⓘ</th></tr></thead><tbody>'+
-      rows.map(r=>`<tr><td>${r[0]}</td><td class="code">${r[1]}</td><td>${r[2]}</td><td class="up">${r[3]}</td><td class="${r[4]>0?'up':'down'}">${r[4]}</td><td>${r[5]?'<span class="tag ok">通过</span>':'<span class="tag">未过</span>'}</td></tr>`).join('')+'</tbody>';
-    document.getElementById('momRankNote').textContent=`${d} · 五指标横截面评分 Top10（共 ${dates.length} 个交易日，可点上方日期切换）`;
+    const d=dates[cur], rows0=rank[d]||[];
+    // 按评分倒序(同分沿用当日名次), 10日涨幅可能为null
+    const rows=rows0.slice().sort((a,b)=>b[3]-a[3]||a[0]-b[0]);
+    const pctCell=(v)=>v==null?'—':`<span class="${v>0?'up':v<0?'down':''}">${v>0?'+':''}${v.toFixed(2)}</span>`;
+    tbl.innerHTML='<thead><tr><th title="当日横截面名次">#</th><th>代码</th><th>名称</th><th>主题</th><th title="五指标百分位加权得分0-100，开仓门槛≥75">评分 ⓘ</th><th title="当前收盘价÷10交易日前收盘价−1，与20日涨幅同口径">10日涨幅% ⓘ</th><th title="M1：当前收盘价÷20日前收盘价−1">20日涨幅% ⓘ</th><th title="5项趋势条件是否全部通过（详见绩效区指标释义）">绝对动量 ⓘ</th></tr></thead><tbody>'+
+      rows.map(r=>`<tr><td>${r[0]}</td><td class="code">${r[1]}</td><td>${r[2]}</td><td>${r[6]||'—'}</td><td class="up">${r[3]}</td><td>${pctCell(r[7])}</td><td class="${r[4]>0?'up':'down'}">${r[4]}</td><td>${r[5]?'<span class="tag ok">通过</span>':'<span class="tag">未过</span>'}</td></tr>`).join('')+'</tbody>';
+    document.getElementById('momRankNote').textContent=`${d} · 五指标横截面评分 Top10（按评分倒序；共 ${dates.length} 个交易日，可点上方日期切换）`;
   };
   dates.slice(0,30).forEach((d,i)=>{const b=document.createElement('button');b.textContent=d.slice(5);b.title=d;b.onclick=()=>{cur=i;renderRank();};elDates.appendChild(b);});
   renderRank();
