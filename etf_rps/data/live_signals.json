@@ -1,10 +1,10 @@
 {
  "date": "2026-12-11",
- "generatedAt": "2026-12-12 22:00:08",
+ "generatedAt": "2026-12-13 11:08:07",
  "holding": {
   "code": "CASH",
   "date": "2026-12-11",
-  "equity": 5054770.73,
+  "equity": 2142252.02,
   "buyPx": null,
   "buyDate": null,
   "state": "CASH"
@@ -60,7 +60,7 @@
    {
     "k": "溢价≤5%",
     "pass": true,
-    "cur": "+2.03%",
+    "cur": "+0.12%",
     "thr": "5%"
    }
   ],
