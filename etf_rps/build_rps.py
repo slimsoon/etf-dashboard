@@ -573,8 +573,10 @@ def main():
     if os.path.exists(rps_hist_path):
         try:
             snaps = json.load(open(rps_hist_path, encoding='utf-8'))
-            # 归档: 每个交易日的 RPS20 前10 + 日期, 供历史日报归档回看
-            # 2026-12-13: 每行补 trend(趋势分, 全看板统一为策略口径=候选榜/买入信号口径) / ret10 / ret20(收盘价涨幅), 按趋势分倒序
+            # 归档: 每个交易日按【趋势分】取全池前10 + 日期, 供历史日报归档回看
+            # 2026-12-13: 每行补 trend(趋势分, 全看板统一为策略口径=候选榜/买入信号口径) / ret10 / ret20(收盘价涨幅)
+            # 2026-12-13: 取数从"RPS20前10"改为"全池趋势分前10", 与候选榜/买入信号完全同口径;
+            #   这样趋势分高但 RPS20 未进前10的标的(如159599)不再漏掉, 且归档行号可与候选榜"昨N"对照。
             archive = []
             # 预计算每日 code->RPS20名次, 供趋势分中的"连续前10天数"使用
             _day_rank = [{c: i + 1 for i, (c, _v) in enumerate(
@@ -597,12 +599,15 @@ def main():
                 return st, t10
 
             for si, s in enumerate(snaps):
-                order = sorted(s['rps'].items(), key=lambda kv: kv[1].get('20', 0), reverse=True)[:10]
-                rows = []
-                for c, v in order:
+                # 全池逐只算趋势分(与候选榜/买入信号同口径), 再按趋势分取前10
+                scored = []
+                for c, v in s['rps'].items():
                     rps_int = {int(k): x for k, x in v.items()}
                     st, t10 = _arch_streaks(si, c)
-                    trend = trend_score(rps_int, st, t10)
+                    scored.append((trend_score(rps_int, st, t10), c, v))
+                scored.sort(key=lambda x: (-x[0], -x[2].get('20', 0)))
+                rows = []
+                for trend, c, v in scored[:10]:
                     px = s.get('px', {})
                     p_now = px.get(c)
                     p10 = snaps[si - 10].get('px', {}).get(c) if si >= 10 else None
@@ -612,8 +617,7 @@ def main():
                     rows.append({'code': c, 'name': names.get(c, c),
                                  'theme': classify_theme(names.get(c, c)),
                                  'rps': v, 'trend': trend, 'ret10': ret10, 'ret20': ret20})
-                # 归档按趋势分倒序(同分再按 RPS20 倒序), 满足"趋势分倒序排序"
-                rows.sort(key=lambda r: (-r['trend'], -r['rps'].get('20', 0)))
+                # scored 已按趋势分倒序(同分再按 RPS20 倒序), rows 沿用该顺序
                 archive.append({'date': s['date'], 'rows': rows})
             # 只保留近一个月归档(2026-12-13精简: 原471天占825KB, 用户要求近一个月)。
             # 以最新归档日为基准往前30自然日(约23个交易日), 前端"历史归档"可回看最近一个月日报。
@@ -1403,7 +1407,7 @@ tr:hover td{background:#fafafa}
 <p><b>本页其他指标</b>：<br>
 • <b>短线异动预警</b>：潜伏＝RPS5≥85 且 RPS10≥70 但 RPS20&lt;60（早于趋势形成）；确认＝RPS3≥90、RPS5≥85、RPS10≥80（多周期共振）。5日/10日＝实际涨幅，评分＝统一趋势分（与候选榜同公式），下方进度条＝RPS5 强度（满格 100）。<br>
 • <b>主题地图</b>：统计 RPS20 前 40 只 ETF 的主题分布；「N只」为主题内数量，「RPS均」为主题内 RPS20 均值，红色标签表示均值≥90。<br>
-• <b>历史日报归档</b>：每日 RPS20 前十的快照，按趋势分（RPS20×连续强势天数 + RPS20×连续前10天数×0.5，全看板统一口径，与候选榜/买入信号同公式）倒序，并附 10/20 日涨幅%，可点击日期回看，用来观察主线是否持续。</p>
+• <b>历史日报归档</b>：每日<b>全池按趋势分取前十</b>的快照（与候选榜/买入信号同口径，不再只看 RPS20 前十，趋势分高但 RPS20 略低的标的也会收录，行号可直接与候选榜"昨N"对照），按趋势分（RPS20×连续强势天数 + RPS20×连续前10天数×0.5）倒序，并附 10/20 日涨幅%，可点击日期回看，用来观察主线是否持续。</p>
 <p><b>使用顺序</b>：先在强度榜 / 预警里找方向和强势天数 → 再到「RPS轮动」看有没有待买信号 → 由买入信号和卖出条件决定实际操作。</p>
 </div></details>
 </div>
@@ -2003,35 +2007,27 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     (last?`<div class="recent-sig">上一笔：<b>${last.code} ${last.name}</b> · 买入 ${last.buy} · 卖出 ${last.end||'-'} · 收益 <b class="${cls(last.ret)}">${last.ret>0?'+':''}${fmt(last.ret)}%</b> · 原因 <b>${last.reason||'-'}</b></div>`:'');
 })();
 
-// ===== 明日候选: 今日收盘趋势分榜 + 真正可下单候选 =====
+// ===== 明日候选: 只显示真正可下单候选(满足完整买入条件), 与回测/买入信号同口径 =====
 (function(){
   const el=document.getElementById('buySignal'); if(!el)return;
   const R=D.replay||{};
-  const cs=R.candidates||[], bs=R.buyableCandidates||[];
-  if(!cs.length&&!bs.length)return;
-  // 完整买入口径: RPS20>95 & RPS60>80 & 连续3日进前5 & 溢价≤5%。未达标时用 title 说明差哪项。
-  const failTip=(x)=>{const m=[];if(!(x.r20>95))m.push('RPS20≤95');if(!(x.r60>80))m.push('RPS60≤80');if((x.streak5||0)<3)m.push('连续进前5仅'+(x.streak5||0)+'天(<3)');return m.length?m.join('、'):'未满足完整买入条件';};
-  const status=(x)=>x.buyOk
-    ?'<span class="sig sig-建仓" title="满足完整买入条件：RPS20>95、RPS60>80、连续3日进前5、溢价≤5%">可买</span>'
-    :`<span class="sig sig-回避" title="${failTip(x)}">未达标</span>`;
-  const move=(x)=>x.prevRank&&x.prevRank!==x.rank?` <span style="color:var(--muted);font-size:10px">昨${x.prevRank}</span>`:'';
-  // 趋势分榜=纯动量排名, 不做晋级预判, 不标观察位
-  const row=(x)=>`<tr><td>${x.rank}${move(x)}</td><td class="code">${x.code}</td><td>${x.name}</td><td class="up">${fmt(x.score)}</td><td>${fmt(x.r20)}</td><td>${fmt(x.r60)}</td><td>${status(x)}</td></tr>`;
-  const table=(rows)=>`<table><thead><tr><th>#</th><th>代码</th><th>名称</th><th>趋势分</th><th>RPS20</th><th>RPS60</th><th>状态</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table>`;
-  // 霸榜标记：只标在「真正可下单候选」榜首行(过完门槛的第一名)，与实时买一同口径；数据来自只读信号JSON
+  const bs=R.buyableCandidates||[];
+  // 完整买入口径: RPS20>95 & RPS60>80 & 连续3日进前5 & 溢价≤5%
+  // "#"用全池趋势分名次(与"昨N"同分母), 从趋势分榜候选映射; 查不到则回退自身rank
+  const poolRank={}; (R.candidates||[]).forEach(x=>poolRank[x.code]=x.rank);
+  const move=(x)=>x.prevRank&&x.prevRank!==poolRank[x.code]?` <span style="color:var(--muted);font-size:10px">昨${x.prevRank}</span>`:'';
+  // 霸榜标记：只标在榜首行(过完门槛的第一名)，与实时买一同口径；数据来自只读信号JSON
   const RLS=(D.rotationLiveSignals&&D.rotationLiveSignals.buy)||{};
   const rowBuy=(x,i)=>{
-    const base=row(x);
+    const pr=poolRank[x.code]!=null?poolRank[x.code]:x.rank;
+    const base=`<tr><td title="全池趋势分名次">${pr}${move(x)}</td><td class="code">${x.code}</td><td>${x.name}</td><td class="up">${fmt(x.score)}</td><td>${fmt(x.r20)}</td><td>${fmt(x.r60)}</td><td><span class="sig sig-建仓" title="满足完整买入条件：RPS20>95、RPS60>80、连续3日进前5、溢价≤5%">可买</span></td></tr>`;
     if(i===0&&RLS.code&&RLS.code===x.code) return base.replace(`<td>${x.name}</td>`,`<td>${x.name}${leadMark(RLS)}</td>`);
     return base;
   };
-  const tableBuy=(rows)=>`<table><thead><tr><th>#</th><th>代码</th><th>名称</th><th>趋势分</th><th>RPS20</th><th>RPS60</th><th>状态</th></tr></thead><tbody>${rows.map(rowBuy).join('')}</tbody></table>`;
-  const top=cs[0];
-  const warn=top&&!top.buyOk?`<div class="sig-note"><b>注意</b>：${top.name}（${top.code}）趋势分 ${fmt(top.score)} 为全池最高，但 RPS60=${fmt(top.r60)} ≤ 80，<b>不满足买入条件</b>，只作动量参考，不能据此调仓。真正符合买入条件的候选见下表。</div>`:'';
-  el.innerHTML+=`<div class="cand-box"><h3>明日候选 <span style="font-size:11px;color:var(--muted);font-weight:400">${R.candidateDate||''} 收盘截面</span></h3>`+
-    `<div class="note" style="margin-top:0"><b>两张表别混</b>：<br>① <b>趋势分榜</b>＝纯动量排名（短期强 + 连续强势天数），<b>排名 ≠ 买入资格</b>，不做晋级预判。<br>② <b>可下单候选</b>＝满足全部买入条件（RPS20&gt;95、RPS60&gt;80、连续 3 日进 RPS20 前 5），按趋势分排序，才是真正能调仓的标的。<br><b>此表趋势分＝${R.candidateDate||''} 当前截面实时值</b>，与上方持仓卡「信号日趋势分」是同一公式、但<b>日期不同不可直接比较</b>——强势天数衰减，分数会随时间回落。</div>`+
-    warn+(cs.length?table(cs):'')+
-    (bs.length?`<div style="font-size:12px;color:var(--muted);margin-top:10px"><b>真正可下单候选</b>（满足全部买入条件，按趋势分排序；榜首带霸榜天数与前10日涨幅）</div>`+tableBuy(bs):'<div class="note">今日无满足全部买入条件的候选。</div>')+
+  const tableBuy=(rows)=>`<table><thead><tr><th title="全池趋势分名次，与昨N同口径"># ⓘ</th><th>代码</th><th>名称</th><th>趋势分</th><th>RPS20</th><th>RPS60</th><th>状态</th></tr></thead><tbody>${rows.map(rowBuy).join('')}</tbody></table>`;
+  el.innerHTML+=`<div class="cand-box"><h3>明日候选 · 真正可下单候选 <span style="font-size:11px;color:var(--muted);font-weight:400">${R.candidateDate||''} 收盘截面</span></h3>`+
+    `<div class="note" style="margin-top:0">只列出<b>满足完整买入条件</b>的候选（RPS20&gt;95、RPS60&gt;80、连续3日进RPS20前5、溢价≤5%），按趋势分倒序；榜首带霸榜天数与前10日涨幅。<br><b>此表趋势分＝${R.candidateDate||''} 当前截面实时值</b>，与上方持仓卡「信号日趋势分」同一公式、但<b>日期不同不可直接比较</b>——强势天数衰减，分数会随时间回落。</div>`+
+    (bs.length?tableBuy(bs):'<div class="note">今日无满足全部买入条件的候选。</div>')+
     `</div>`;
 })();
 
@@ -2331,7 +2327,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const pctCell=(v)=>v==null?'—':`<span class="${v>0?'up':v<0?'down':''}">${v>0?'+':''}${v.toFixed(2)}</span>`;
     tbl.innerHTML='<thead><tr><th>#</th><th>代码</th><th>名称</th><th>主题</th><th title="全看板统一口径：RPS20×连续强势天数+RPS20×连续前10天数×0.5（与候选榜/买入信号同公式），本表按此倒序">趋势分 ⓘ</th><th title="收盘价÷10交易日前收盘价−1">10日涨幅% ⓘ</th><th title="收盘价÷20交易日前收盘价−1">20日涨幅% ⓘ</th><th>RPS20</th><th>RPS10</th><th>RPS5</th><th>RPS60</th></tr></thead><tbody>'+
       day.rows.map((r,i)=>`<tr><td>${i+1}</td><td class="code">${r.code}</td><td>${r.name}</td><td>${r.theme}</td><td class="up">${fmt2(r.trend)}</td><td>${pctCell(r.ret10)}</td><td>${pctCell(r.ret20)}</td><td class="up">${fmt(r.rps[20])}</td><td>${fmt(r.rps[10])}</td><td>${fmt(r.rps[5])}</td><td>${fmt(r.rps[60])}</td></tr>`).join('')+'</tbody>';
-    document.getElementById('archNote').textContent=`${day.date} · RPS20 前十 · 按趋势分倒序 · 点击查看其他交易日（共 ${A.length} 天）`;
+    document.getElementById('archNote').textContent=`${day.date} · 全池趋势分前十 · 按趋势分倒序（行号=当日全池趋势分名次，可与候选榜"昨N"对照）· 点击查看其他交易日（共 ${A.length} 天）`;
   };
   A.forEach((d,i)=>{const b=document.createElement('button');b.textContent=d.date.slice(5);b.title=d.date;b.onclick=()=>{cur=i;render();};el.appendChild(b);});
   render();
