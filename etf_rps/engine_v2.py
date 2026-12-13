@@ -377,16 +377,27 @@ def nav_premium(code, date, px):
     return (px / nav - 1) * 100 if nav > 0 else None
 
 
-def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None, trend_data=None, run10_limit=0):
+def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None, trend_data=None, run10_limit=0, rank_exit_need=0):
     """轮动策略: 买RPS20>95 & RPS60>80 & 连续3日进RPS20前5; 卖回撤6%或跌破MA20
     候选排序=趋势分(原站口径): RPS20×连续(RPS20>=90)天数 + RPS20×连续前10天数×0.5
     gap_limit>0 时, 买入日高开超过前收盘 gap_limit% 则放弃信号(T+1防追高)
     run10_limit>0 时, T日选中候选前10日涨幅>run10_limit% 则整条信号作废(保持空仓、不顺延、不当日回买)
-      —— 2026-12-12 用户拍板: 基准版/高开版两版都叠加此拦截(长历史多起点验证B节奏强正贡献)"""
+      —— 2026-12-12 用户拍板: 基准版/高开版两版都叠加此拦截(长历史多起点验证B节奏强正贡献)
+    rank_exit_need>0 时, 叠加"趋势分全池排名连续N日跌出前3即卖出"(贴动量相对4连续2日口径);
+      卖出当日盘后即挂下一笔买单、选可下单第一, T+1开盘成交(换仓不空仓)。
+      默认0=关闭, 现有基准/高开两版行为完全不变。"""
     out_path = out_path or (REPLAY_GAP_CACHE if gap_limit else REPLAY_CACHE)
     if trend_data is None:
         trend_data = precompute_trend(snapshots)
     top5, top10, order_by_day, trend = trend_data
+
+    # 排名卖出用: 每日 code->趋势分全池名次(只算一次)。rank_exit_need=0 时不构建。
+    rank_maps = None
+    if rank_exit_need > 0:
+        rank_maps = []
+        for _i in range(len(snapshots)):
+            _order = sorted(trend[_i].items(), key=lambda kv: (-kv[1], kv[0]))
+            rank_maps.append({c: j + 1 for j, (c, _s) in enumerate(_order)})
 
     trades = []
     switches = []          # 现金/持仓切换记录
@@ -397,6 +408,8 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
     skipped_gaps = []  # 因高开被放弃的信号
     premium_filtered = []  # 因高溢价被剔除的候选
     run10_blocked = []     # 因前10日涨幅>阈值被作废的买入信号
+    rank_streak = 0        # 持仓趋势分排名连续跌出前3的天数(rank_exit_need>0时有效)
+    rank_exits = []        # 因排名连续跌出前3而触发的卖出记录
 
     def _run10(code, i):
         """前10日涨幅 = 第i日收盘 / 第i-10日收盘 - 1 (固定10交易日窗口)。
@@ -439,6 +452,7 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                            'i': i, 't0': t0flag, 'status': '持有中',
                            'gapPct': round(gap_pct, 2)}
                 holding.update(pending['sig'])   # 把T日信号快照带入持仓记录
+                rank_streak = 0  # 新持仓重新计排名连续跌出天数
             pending = None
 
         # --- 净值更新(先盯市, 再判卖出, 确保卖出当日涨跌被计入) ---
@@ -466,12 +480,20 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                 holding['peak'] = peak = hi
             sell = False
             reason = ''
+            # 排名连续跌出前3计数(rank_exit_need>0时): 名次>3则+1, 否则归零
+            if rank_exit_need > 0 and rank_maps is not None:
+                _rk = rank_maps[i].get(c, 999)
+                rank_streak = rank_streak + 1 if _rk > 3 else 0
             can_sell = holding.get('t0', False) or i > holding['i']
             if can_sell:
                 if cur_px and peak > 0 and (peak - cur_px) / peak >= 0.06:
                     sell = True; reason = '回撤6%'
                 elif c in ma and cur_px and cur_px < ma[c]:
                     sell = True; reason = '跌破MA20'
+                elif rank_exit_need > 0 and rank_streak >= rank_exit_need:
+                    sell = True; reason = f'排名跌出前3(连续{rank_exit_need}日)'
+                    rank_exits.append({'date': date, 'code': c, 'name': names.get(c, c),
+                                       'rank': rank_maps[i].get(c, 999), 'streak': rank_streak})
             if sell:
                 ret = (cur_px / holding['buy_px'] - 1) * 100
                 holding.update({'end': date, 'sell_px': cur_px, 'ret': round(ret, 2),
@@ -668,7 +690,9 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
         'buyRule': ('RPS20>95，RPS60>80，且连续3个交易日进入RPS20前5；多只合格时按趋势分最高选取（原站口径）；'
                     '信号日溢价>5%剔除后顺延下一名' +
                     ('；选中候选前10日涨幅>%g%%则整条信号作废、保持空仓（不顺延、不当日回买）' % run10_limit if run10_limit > 0 else '')),
-        'sellRule': '回撤6%或跌破20日均线，任一条件触发即退出；空仓期持币观望',
+        'sellRule': ('回撤6%或跌破20日均线任一触发即退出；'
+                     + (f'或趋势分全池排名连续{rank_exit_need}日跌出前3即卖出换可下单第一；' if rank_exit_need > 0 else '')
+                     + '空仓期持币观望'),
         'selectRule': '趋势分 = RPS20×连续(RPS20≥90)天数 + RPS20×连续前10天数×0.5',
         'gapLimit': gap_limit,
         'skippedGaps': list(reversed(skipped_gaps)),
@@ -677,6 +701,9 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
         'run10Limit': run10_limit,
         'run10Blocked': list(reversed(run10_blocked)),
         'run10BlockedCount': len(run10_blocked),
+        'rankExitNeed': rank_exit_need,
+        'rankExits': list(reversed(rank_exits)),
+        'rankExitCount': len(rank_exits),
     }
     if save:
         json.dump(result, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False)
