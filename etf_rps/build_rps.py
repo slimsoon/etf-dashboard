@@ -1830,7 +1830,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   // 买入判定（标题直接显示截面第一的溢价，超限红色警示）
   const _prem=(typeof B.premium==='number')?B.premium:null;
   const _navDateTip=D.navDate?`（净值截至 ${D.navDate}）`:'';
-  const _premBadge=_prem==null?'':`<span style="margin-left:8px;font-size:12px;font-weight:700;color:${_prem>5?'var(--red)':'var(--green)'}">本ETF溢价 ${_prem>0?'+':''}${fmt(_prem)}%<span style="font-weight:400;font-size:11px;color:var(--muted)"> ${_navDateTip}</span>${_prem>5?' ⚠高溢价禁买':''}</span>`;
+  const _premBadge=_prem==null?'':`<span style="margin-left:8px;font-size:12px;font-weight:700;color:${_prem>5?'var(--red)':'var(--green)'}">本ETF溢价 ${_prem>0?'+':''}${fmt2(_prem)}%<span style="font-weight:400;font-size:11px;color:var(--muted)"> ${_navDateTip}</span>${_prem>5?' ⚠高溢价禁买':''}</span>`;
   html+=`<div class="live-sec-title"><span class="live-dot"></span>买入条件实时判定 <span class="live-sub">${B.code?((B.name||'')+' '+B.code+' · RPS20 '+fmt(B.r20)+' / RPS60 '+fmt(B.r60)+' · 连续前5 '+(B.streak5||0)+'天 · 趋势分 '+fmt(B.score)):'无截面数据'}${_premBadge}</span></div>`+
     `<div class="live-buy-head"><span class="live-verdict ${vc}">${B.verdict||'—'}</span>`+
     `<span style="font-size:12px;color:var(--muted)">${B.isHolding?'当前持仓，先等卖出信号':'截面筛选 · 溢价>5%剔除后顺延'}</span></div>`;
@@ -1893,7 +1893,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
         `<div class="bsig-kv"><div class="k">信号 RPS60</div><div class="v up">${fmt(p.sigR60)}</div></div>`+
         `<div class="bsig-kv"><div class="k">连续前5天数</div><div class="v">${p.sigStreak5||0} 天</div></div>`+
         `<div class="bsig-kv"><div class="k">趋势分</div><div class="v">${Number(p.sigScore||0).toFixed(1)}</div></div>`+
-        (p.premium!=null?`<div class="bsig-kv"><div class="k">信号日溢价</div><div class="v ${p.premium>5?'down':'up'}" title="收盘价/当日单位净值−1">${p.premium>0?'+':''}${fmt(p.premium)}%${p.premium>5?' ⚠高溢价禁买':''}</div></div>`:'')+
+        (p.premium!=null?`<div class="bsig-kv"><div class="k">信号日溢价</div><div class="v ${p.premium>5?'down':'up'}" title="收盘价/当日单位净值−1">${p.premium>0?'+':''}${fmt2(p.premium)}%${p.premium>5?' ⚠高溢价禁买':''}</div></div>`:'')+
         r10Txt+
       `</div>`+
       `<div class="note" style="margin-top:10px">${gapTxt}</div>`;
@@ -1982,6 +1982,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   if(_meta){_meta.textContent=`趋势分选股 · 回撤6%/破MA20卖出 · ${R0.curve[0].date} 至 ${R0.curve[R0.curve.length-1].date} · ${D.poolSize} 只 ETF`;}
   // 时间区间定义: 用交易日数, ytd=今年来, custom=自定义日期
   const RANGES=[
+    {k:'1w',n:5,label:'近一周'},
     {k:'1m',n:21,label:'近一个月'},
     {k:'1q',n:63,label:'一季度'},
     {k:'6m',n:126,label:'半年'},
@@ -2294,7 +2295,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   const _mPremChk=(B.checks||[]).find(c=>String(c.k).indexOf('溢价')>=0);
   const _mPremVal=_mPremChk?parseFloat(String(_mPremChk.cur).replace(/[^-\d.]/g,'')):null;
   const _mNavDateTip=D.navDate?`（净值截至 ${D.navDate}）`:'';
-  const _mPremBadge=(_mPremVal==null||isNaN(_mPremVal))?'':`<span style="margin-left:8px;font-size:12px;font-weight:700;color:${_mPremVal>5?'var(--red)':'var(--green)'}">本ETF溢价 ${_mPremVal>0?'+':''}${fmt(_mPremVal)}%<span style="font-weight:400;font-size:11px;color:var(--muted)"> ${_mNavDateTip}</span>${_mPremVal>5?' ⚠高溢价禁买':''}</span>`;
+  const _mPremBadge=(_mPremVal==null||isNaN(_mPremVal))?'':`<span style="margin-left:8px;font-size:12px;font-weight:700;color:${_mPremVal>5?'var(--red)':'var(--green)'}">本ETF溢价 ${_mPremVal>0?'+':''}${fmt2(_mPremVal)}%<span style="font-weight:400;font-size:11px;color:var(--muted)"> ${_mNavDateTip}</span>${_mPremVal>5?' ⚠高溢价禁买':''}</span>`;
   // 买入判定
   if(B.code){
     html+=`<div class="live-sec-title"><span class="live-dot"></span>买入条件实时判定 <span class="live-sub">末日截面第一 · ${B.name||''} ${B.code||''} · 评分 ${fmt(B.score)} · 20日 ${B.m1>0?'+':''}${fmt(B.m1)}%${_mPremBadge}</span></div>`+
@@ -2447,7 +2448,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
 
   // ---- 净值曲线（内联 SVG，仿RPS轮动） ----
   const RANGES=[
-    {k:'1m',n:21,label:'近一个月'},{k:'1q',n:63,label:'一季度'},
+    {k:'1w',n:5,label:'近一周'},{k:'1m',n:21,label:'近一个月'},{k:'1q',n:63,label:'一季度'},
     {k:'6m',n:126,label:'半年'},{k:'ytd',n:0,label:'今年来'},
     {k:'1y',n:244,label:'近一年'},{k:'all',n:0,label:'全部'},
     {k:'custom',n:0,label:'自定义区间'},
