@@ -572,8 +572,15 @@ def main():
                     'rows': [{'code': c, 'name': names.get(c, c), 'theme': classify_theme(names.get(c, c)),
                               'rps': v} for c, v in order],
                 })
-            # 只保留最近1个交易日归档(2026-12-13精简: 原471天占825KB, 用户要求近一个即可)
-            payload['archive'] = list(reversed(archive))[:1]
+            # 只保留近一个月归档(2026-12-13精简: 原471天占825KB, 用户要求近一个月)。
+            # 以最新归档日为基准往前30自然日(约23个交易日), 前端"历史归档"可回看最近一个月日报。
+            if archive:
+                _arc_last = datetime.strptime(archive[-1]['date'], '%Y-%m-%d')
+                _arc_cut = _arc_last - timedelta(days=30)
+                payload['archive'] = [a for a in reversed(archive)
+                                      if datetime.strptime(a['date'], '%Y-%m-%d') >= _arc_cut]
+            else:
+                payload['archive'] = []
             # 强度榜专用: 全池全周期RPS历史(供前端按选中周期算强势天数/排名升降/共振)。
             # 压缩存储: c=全局code表, d=日期表(最新在前), v[日][codeIdx]=[8周期RPS×10取整],
             # 缺失为null。相比逐日对象省约63%体积。前端 unzipRankArchive() 还原。
