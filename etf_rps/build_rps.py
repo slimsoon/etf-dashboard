@@ -579,9 +579,13 @@ def main():
             #   这样趋势分高但 RPS20 未进前10的标的(如159599)不再漏掉, 且归档行号可与候选榜"昨N"对照。
             archive = []
             # 预计算每日 code->RPS20名次, 供趋势分中的"连续前10天数"使用
-            _day_rank = [{c: i + 1 for i, (c, _v) in enumerate(
-                sorted(s['rps'].items(), key=lambda kv: kv[1].get('20', 0), reverse=True))}
-                for s in snaps]
+            _day_order = [sorted(s['rps'].items(), key=lambda kv: kv[1].get('20', 0), reverse=True)
+                          for s in snaps]
+            _day_rank = [{c: i + 1 for i, (c, _v) in enumerate(order)} for order in _day_order]
+            # 每日 RPS20 前5集合(买入信号"连续3日进前5"判定用), 与 engine_v2.precompute_trend 同口径
+            _day_top5 = [set(c for c, _v in order[:5]) for order in _day_order]
+            # 每日全池趋势分表(买入信号归档复用, 避免二次 O(n²) 计算)
+            trend_by_day = []
 
             def _arch_streaks(si, code):
                 """截至第si个快照(含当日)的连续强势(rps20>=90)/连续前10天数。"""
@@ -601,10 +605,14 @@ def main():
             for si, s in enumerate(snaps):
                 # 全池逐只算趋势分(与候选榜/买入信号同口径), 再按趋势分取前10
                 scored = []
+                _tmap = {}
                 for c, v in s['rps'].items():
                     rps_int = {int(k): x for k, x in v.items()}
                     st, t10 = _arch_streaks(si, c)
-                    scored.append((trend_score(rps_int, st, t10), c, v))
+                    t = trend_score(rps_int, st, t10)
+                    _tmap[c] = t
+                    scored.append((t, c, v))
+                trend_by_day.append(_tmap)
                 scored.sort(key=lambda x: (-x[0], -x[2].get('20', 0)))
                 rows = []
                 for trend, c, v in scored[:10]:
@@ -628,6 +636,67 @@ def main():
                                       if datetime.strptime(a['date'], '%Y-%m-%d') >= _arc_cut]
             else:
                 payload['archive'] = []
+
+            # ===== 买入信号归档(近30交易日, 与实盘 rotation_live_signal.py 同口径) =====
+            # 每个交易日按完整买入条件(RPS20>95/RPS60>80/连续3日进前5)筛合格候选,
+            # 取趋势分第一为当日信号标的; 溢价>5%剔除顺延, 前10日涨幅>15%则信号作废(不顺延)。
+            # 只记近30个交易日, 供前端"买入信号归档"回看历史每日该买谁/为何被废。
+            _RUN10_LIMIT = 15.0
+            def _prem_at(code, si, d):
+                if code not in _navmap: return None
+                vals = _navmap[code]; ds = sorted(vals.keys())
+                k = _bisect.bisect_right(ds, d) - 1
+                if k < 0: return None
+                nav = vals[ds[k]]
+                px = snaps[si].get('px', {}).get(code)
+                if not px or not nav or nav <= 0: return None
+                return round((px / nav - 1) * 100, 2)
+            _sigarc = []
+            _sn = len(snaps)
+            for si in range(max(0, _sn - 30), _sn):
+                s = snaps[si]; d = s['date']
+                qual = []
+                for c, rv in s['rps'].items():
+                    if rv.get('20', 0) <= 95 or rv.get('60', 0) <= 80:
+                        continue
+                    s5 = 0
+                    for j in range(si, -1, -1):
+                        if c in _day_top5[j]: s5 += 1
+                        else: break
+                    if s5 < 3: continue
+                    qual.append((trend_by_day[si].get(c, 0), c, s5, rv))
+                qual.sort(key=lambda x: (-x[0], x[1]))
+                filtered = []; picked = None
+                for t, c, s5, rv in qual:
+                    pp = _prem_at(c, si, d)
+                    if pp is not None and pp > 5.0:
+                        filtered.append({'code': c, 'name': names.get(c, c), 'premium': pp})
+                        continue
+                    picked = (t, c, s5, rv, pp); break
+                if picked:
+                    t, c, s5, rv, pp = picked
+                    runup = None
+                    if si >= 10:
+                        p1 = snaps[si].get('px', {}).get(c)
+                        p0 = snaps[si-10].get('px', {}).get(c)
+                        if p1 and p0 and p0 > 0:
+                            runup = round((p1 / p0 - 1) * 100, 2)
+                    blocked = bool(runup is not None and runup > _RUN10_LIMIT)
+                    _sigarc.append({
+                        'date': d, 'code': c, 'name': names.get(c, c),
+                        'theme': classify_theme(names.get(c, c)),
+                        'trend': t, 'r20': round(rv.get('20', 0), 1),
+                        'r60': round(rv.get('60', 0), 1), 'streak5': s5,
+                        'premium': pp, 'runup10': runup, 'blocked': blocked,
+                        'qualified': len(qual), 'filtered': filtered})
+                else:
+                    _sigarc.append({
+                        'date': d, 'code': None, 'name': '无合格信号', 'theme': '—',
+                        'trend': None, 'r20': None, 'r60': None, 'streak5': 0,
+                        'premium': None, 'runup10': None, 'blocked': False,
+                        'qualified': 0, 'filtered': filtered})
+            payload['signalArchive'] = list(reversed(_sigarc))  # 最新在前
+            payload['signalArchiveLimit'] = _RUN10_LIMIT
             # 强度榜专用: 全池全周期RPS历史(供前端按选中周期算强势天数/排名升降/共振)。
             # 压缩存储: c=全局code表, d=日期表(最新在前), v[日][codeIdx]=[8周期RPS×10取整],
             # 缺失为null。相比逐日对象省约63%体积。前端 unzipRankArchive() 还原。
@@ -1407,12 +1476,14 @@ tr:hover td{background:#fafafa}
 <p><b>本页其他指标</b>：<br>
 • <b>短线异动预警</b>：潜伏＝RPS5≥85 且 RPS10≥70 但 RPS20&lt;60（早于趋势形成）；确认＝RPS3≥90、RPS5≥85、RPS10≥80（多周期共振）。5日/10日＝实际涨幅，评分＝统一趋势分（与候选榜同公式），下方进度条＝RPS5 强度（满格 100）。<br>
 • <b>主题地图</b>：统计 RPS20 前 40 只 ETF 的主题分布；「N只」为主题内数量，「RPS均」为主题内 RPS20 均值，红色标签表示均值≥90。<br>
-• <b>历史日报归档</b>：每日<b>全池按趋势分取前十</b>的快照（与候选榜/买入信号同口径，不再只看 RPS20 前十，趋势分高但 RPS20 略低的标的也会收录，行号可直接与候选榜"昨N"对照），按趋势分（RPS20×连续强势天数 + RPS20×连续前10天数×0.5）倒序，并附 10/20 日涨幅%，可点击日期回看，用来观察主线是否持续。</p>
+• <b>历史日报归档</b>：每日<b>全池按趋势分取前十</b>的快照（与候选榜/买入信号同口径，不再只看 RPS20 前十，趋势分高但 RPS20 略低的标的也会收录，行号可直接与候选榜"昨N"对照），按趋势分（RPS20×连续强势天数 + RPS20×连续前10天数×0.5）倒序，并附 10/20 日涨幅%，可点击日期回看，用来观察主线是否持续。<br>
+• <b>买入信号归档</b>：近 30 个交易日每日<b>该买谁</b>的回溯（实盘口径），＝当日完整买入条件（RPS20&gt;95、RPS60&gt;80、连续≥3日进前5）筛出的合格候选里趋势分第一；溢价&gt;5% 剔除顺延前一名、前10日涨幅&gt;15% 则当日作废不顺延。附趋势分/RPS20/RPS60/进前5天数/溢价/前10日涨幅与状态，方便查历史信号为何有效或被废。只记 30 天、只记截面信号（不叠加持仓状态）。</p>
 <p><b>使用顺序</b>：先在强度榜 / 预警里找方向和强势天数 → 再到「RPS轮动」看有没有待买信号 → 由买入信号和卖出条件决定实际操作。</p>
 </div></details>
 </div>
 <div class="panel" id="sec-map"><h2>主题地图 · 前40</h2><div id="map"></div></div>
 <div class="panel" id="sec-archive"><h2>历史日报归档</h2><div class="arch-date" id="archDates"></div><div class="scroll"><table id="archTable"></table></div><div class="note" id="archNote"></div></div>
+<div class="panel" id="sec-sigarch"><h2>买入信号归档 <span style="font-size:11px;color:var(--muted);font-weight:400">近30个交易日 · 实盘口径（完整买入条件 + 溢价顺延 + 前10日涨幅拦截）· 只记30天</span></h2><div class="scroll"><table id="sigArchTable"></table></div><div class="note" id="sigArchNote"></div></div>
 <div class="panel use-card" id="sec-usage">
 <h2>策略适用性说明卡 · 什么行情用哪档 <span style="font-size:11px;color:var(--muted);font-weight:400">113池 / 无费逐日复利同源回测 · 隔离研究结论，非实盘承诺 · 点开看数据</span></h2>
 <div class="note" style="font-size:11px;margin-bottom:8px">下表结论已用 <b>premium ON / OFF 两种口径双跑验证</b>，核心排名（高开+拦截&gt;基准、震荡市只有动量高开正收益、暴跌段 RPS 高开最强）均不变；看板收益曲线一律显示 premium OFF 裸口径，实盘信号另留溢价闸门。</div>
@@ -1536,13 +1607,16 @@ const fmt=(v)=>Number(v||0).toFixed(1);
 const fmt2=(v)=>Number(v||0).toFixed(2);  // 收益率专用：保留2位小数（与行情软件对齐）
 const cls=(v)=>v>0?'up':(v<0?'down':'');
 // 追高观察标记：连榜天数 + 前10日涨幅（标在「可下单候选榜」榜首，纯数字、不分级变色，不改判定口径）
-function leadMark(B){
+function leadMark(B, gateNote){
   if(!B||!B.code)return '';
   const ld=(B.leadDays==null?0:B.leadDays), ru=(B.runup10!=null?B.runup10:B.runup20);
   const ldTitle='霸榜天数：该 ETF 连续多少个交易日稳居「过完门槛的可下单候选」第一名（RPS轮动=合格候选里趋势分第一／动量轮动=评分第一）。霸榜 1 天就标 1、2 天标 2，依此类推；仅作人工观察提示，不触发任何交易。';
   const ruTitle='前10日涨幅：信号日收盘 ÷ 10 个交易日前收盘 − 1，固定 10 日窗口、与霸榜天数无关。长历史验证显示前10日涨幅是唯一双策略均显著的负向因子（RPS r=−0.135、动量 r=−0.209），超过 15% 追高风险明显上升。';
-  return `<span style="display:inline-flex;gap:10px;flex-wrap:wrap;margin-top:4px;font-size:11px">`+
+  // 霸榜旁边直接可见的门槛说明：必须先过买入门槛才计入，某日未合格即中断重算（避免误当作"全池趋势分连续第一"）
+  const gate=gateNote?`<span style="color:var(--muted);font-size:10px">${gateNote}</span>`:'';
+  return `<span style="display:inline-flex;gap:6px 10px;flex-wrap:wrap;margin-top:4px;font-size:11px;align-items:center">`+
     `<span title="${ldTitle}" style="cursor:help;border:1px solid var(--border);border-radius:999px;padding:2px 8px">霸榜 <b>${ld}</b> 天 <span style="opacity:.6">ⓘ</span></span>`+
+    gate+
     `<span title="${ruTitle}" style="cursor:help;border:1px solid var(--border);border-radius:999px;padding:2px 8px">前10日涨幅 <b>${ru==null?'—':(ru>0?'+':'')+fmt2(ru)+'%'}</b> <span style="opacity:.6">ⓘ</span></span>`+
     `</span>`;
 }
@@ -1661,7 +1735,7 @@ async function refreshLive(){
   const nav=document.getElementById('sidenav'),btn=document.getElementById('snBtn'),list=document.getElementById('snList');
   if(!nav||!btn||!list)return;
   const GROUPS={
-    daily:[['sec-hero','顶部总览'],['sec-decision','今日决策'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档'],['sec-usage','策略适用性说明卡']],
+    daily:[['sec-hero','顶部总览'],['sec-decision','今日决策'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档'],['sec-sigarch','买入信号归档'],['sec-usage','策略适用性说明卡']],
     strategy:[['sec-strategy-live','买卖信号实时判定'],['sec-buy','买入信号'],['sec-replay','RPS轮动回测']],
     momentum:[['sec-mom-live','买卖信号实时判定'],['sec-mom-perf','回测绩效总览'],['sec-mom-curves','净值曲线'],['sec-mom-trades','交易明细'],['sec-mom-ranking','每日排名快照'],['sec-mom-disclosure','数据口径与风险提示']]
   };
@@ -2021,7 +2095,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   const rowBuy=(x,i)=>{
     const pr=poolRank[x.code]!=null?poolRank[x.code]:x.rank;
     const base=`<tr><td title="全池趋势分名次">${pr}${move(x)}</td><td class="code">${x.code}</td><td>${x.name}</td><td class="up">${fmt(x.score)}</td><td>${fmt(x.r20)}</td><td>${fmt(x.r60)}</td><td><span class="sig sig-建仓" title="满足完整买入条件：RPS20>95、RPS60>80、连续3日进前5、溢价≤5%">可买</span></td></tr>`;
-    if(i===0&&RLS.code&&RLS.code===x.code) return base.replace(`<td>${x.name}</td>`,`<td>${x.name}${leadMark(RLS)}</td>`);
+    if(i===0&&RLS.code&&RLS.code===x.code) return base.replace(`<td>${x.name}</td>`,`<td>${x.name}${leadMark(RLS,'需先过买入门槛（RPS20&gt;95、RPS60&gt;80、连续3日进前5）才计入，未合格日中断重算')}</td>`);
     return base;
   };
   const tableBuy=(rows)=>`<table><thead><tr><th title="全池趋势分名次，与昨N同口径"># ⓘ</th><th>代码</th><th>名称</th><th>趋势分</th><th>RPS20</th><th>RPS60</th><th>状态</th></tr></thead><tbody>${rows.map(rowBuy).join('')}</tbody></table>`;
@@ -2333,6 +2407,37 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   render();
 })();
 
+// ===== 买入信号归档（近30交易日, 实盘口径）=====
+(function(){
+  const tbl=document.getElementById('sigArchTable');
+  if(!tbl)return;
+  const S=D.signalArchive||[];
+  if(!S.length){tbl.innerHTML='<tbody><tr><td style="color:var(--muted)">暂无买入信号归档</td></tr></tbody>';return;}
+  const lim=D.signalArchiveLimit||15;
+  const pct=(v)=>v==null?'—':`<span class="${v>0?'up':v<0?'down':''}">${v>0?'+':''}${Number(v).toFixed(2)}</span>`;
+  tbl.innerHTML='<thead><tr><th>信号日</th><th>代码</th><th>名称</th><th>主题</th>'+
+    '<th title="RPS20×连续强势天数+RPS20×连续前10天数×0.5，合格候选里最高">趋势分 ⓘ</th>'+
+    '<th>RPS20</th><th>RPS60</th><th title="连续多少个交易日进 RPS20 前5（需≥3）">进前5 ⓘ</th>'+
+    '<th title="信号日收盘价/当日单位净值−1；>5%剔除顺延（净值缺失不过滤）">溢价% ⓘ</th>'+
+    `<th title="信号日收盘÷10交易日前收盘−1；>${lim}%信号作废、不顺延">前10日涨幅% ⓘ</th>`+
+    '<th>状态</th></tr></thead><tbody>'+
+    S.map(x=>{
+      const st=x.blocked
+        ?`<span class="sig sig-回避" title="前10日涨幅 ${fmt2(x.runup10)}% > ${lim}%，信号当日作废、保持空仓、不顺延">追高作废</span>`
+        :(x.code?`<span class="sig sig-建仓" title="RPS20>95、RPS60>80、连续≥3日进前5、溢价≤5%、前10日涨幅≤${lim}%，T+1开盘执行">有效信号</span>`
+                 :`<span class="sig" title="当日无标的同时满足完整买入条件">无信号</span>`);
+      return `<tr><td>${x.date}</td><td class="code">${x.code||'—'}</td><td>${x.name}</td><td>${x.theme}</td>`+
+        `<td class="up">${x.trend==null?'—':fmt2(x.trend)}</td><td>${x.r20==null?'—':fmt(x.r20)}</td><td>${x.r60==null?'—':fmt(x.r60)}</td>`+
+        `<td>${x.code?x.streak5+'天':'—'}</td><td>${pct(x.premium)}</td><td>${pct(x.runup10)}</td><td>${st}</td></tr>`;
+    }).join('')+'</tbody>';
+  const nValid=S.filter(x=>x.code&&!x.blocked).length;
+  const nBlock=S.filter(x=>x.blocked).length;
+  document.getElementById('sigArchNote').innerHTML=
+    `近 ${S.length} 个交易日：有效信号 <b>${nValid}</b> 天 · 追高作废 <b>${nBlock}</b> 天 · 无信号 <b>${S.length-nValid-nBlock}</b> 天。`+
+    `信号＝当日完整买入条件筛出的合格候选里趋势分第一（RPS20&gt;95、RPS60&gt;80、连续≥3日进前5）；溢价&gt;5% 剔除顺延前一名，前10日涨幅&gt;${lim}% 则当日作废、不顺延。`+
+    `仅记录截面信号，未叠加持仓状态（实盘持仓中不另起买点，须卖出后才切换）；此为展示层回溯，不改回测。净值截至 ${D.navDate||'—'}。`;
+})();
+
 // ===== 买卖信号实时判定（仅展示层预判，不改执行口径、不动回测）=====
 (function(){
   const box=document.getElementById('momLive');
@@ -2489,7 +2594,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     statusHtml+=`<div class="bsig-top" style="margin-top:14px"><span class="bsig-badge safe">明日候选</span>`+
       `<b style="font-size:14px">绝对动量通过 · Top5</b><span style="font-size:11px;color:var(--muted);font-weight:400"> · 榜首带霸榜天数与前10日涨幅</span></div>`+
       `<div class="bsig-grid">`+
-        CAND.map((c,i)=>`<div class="bsig-kv"><div class="k">#${c.rank}</div><div class="v" style="font-size:13px">${c.name||c.code} <span class="code">${c.code}</span> <span class="up">${fmt(c.score)}</span>${i===0&&ML.code===c.code?leadMark(ML):''}</div></div>`).join('')+
+        CAND.map((c,i)=>`<div class="bsig-kv"><div class="k">#${c.rank}</div><div class="v" style="font-size:13px">${c.name||c.code} <span class="code">${c.code}</span> <span class="up">${fmt(c.score)}</span>${i===0&&ML.code===c.code?leadMark(ML,'需先过买入门槛（评分≥75且5项绝对动量全过）才计入，未合格日中断重算'):''}</div></div>`).join('')+
       `</div>`;
   }
   const momStatus=document.getElementById('momStatus');if(momStatus)momStatus.innerHTML=statusHtml;
