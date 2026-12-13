@@ -484,12 +484,21 @@ def main():
         'history': [{'date': h['date'], 'title': h['date']+' ETF RPS 日报'} for h in reversed(history)],
         'poolSize': len(codes),
     }
-    # 真实收盘价映射 {code: {date: close}}：供「区间末持有卡」按真实个券价格算浮盈/现价，
+    # 真实收盘价映射(列式压缩)：供「区间末持有卡」按真实个券价格算浮盈/现价，
     # 不用账户权益曲线反推(那会把账户综合收益当成个券浮盈, 现价也会失真)。
-    payload['pxMap'] = {
-        c: {b['d']: b['c'] for b in bars if b.get('d') and b.get('c')}
-        for c, bars in klines.items() if isinstance(bars, list)
-    }
+    # 列式 {d:[日期轴], c:{code:[价格数组]}} 共享日期key，比行式 {code:{date:px}} 省约65%。
+    _px_codes = [c for c, bars in klines.items() if isinstance(bars, list) and bars]
+    _px_dates = sorted({b['d'] for c in _px_codes for b in klines[c] if b.get('d')})
+    _px_idx = {d: i for i, d in enumerate(_px_dates)}
+    _px_col = {}
+    for c in _px_codes:
+        arr = [None] * len(_px_dates)
+        for b in klines[c]:
+            j = _px_idx.get(b.get('d'))
+            if j is not None and b.get('c'):
+                arr[j] = b['c']
+        _px_col[c] = arr
+    payload['pxMap'] = {'d': _px_dates, 'c': _px_col}
     # 净值最新日期：供溢价徽章旁标注「净值截至 X 日」，提示溢价口径的数据新鲜度。
     try:
         _navdates = [d for v in json.load(open(os.path.join(DATA, 'nav_all.json'), encoding='utf-8')).values()
@@ -563,7 +572,8 @@ def main():
                     'rows': [{'code': c, 'name': names.get(c, c), 'theme': classify_theme(names.get(c, c)),
                               'rps': v} for c, v in order],
                 })
-            payload['archive'] = list(reversed(archive))
+            # 只保留最近1个交易日归档(2026-12-13精简: 原471天占825KB, 用户要求近一个即可)
+            payload['archive'] = list(reversed(archive))[:1]
             # 强度榜专用: 全池全周期RPS历史(供前端按选中周期算强势天数/排名升降/共振)。
             # 压缩存储: c=全局code表, d=日期表(最新在前), v[日][codeIdx]=[8周期RPS×10取整],
             # 缺失为null。相比逐日对象省约63%体积。前端 unzipRankArchive() 还原。
@@ -578,9 +588,13 @@ def main():
                 for c, v in s['rps'].items():
                     row[ci[c]] = [round(v.get(k, 0) * 10) for k in _per]
                 vals_c.append(row)
-            # 前端要最新在前, 反转日期与值
-            payload['rankArchive'] = {'c': all_codes, 'd': list(reversed(dates_c)),
-                                      'v': list(reversed(vals_c))}
+            # 前端要最新在前, 反转日期与值。
+            # 精简(2026-12-13): 只留最近60天——强度榜streak连续强势一般<30天,排名变动只需2天,
+            # 原471天占2.07MB, 60天约270KB, 功能无损失。
+            _KEEP = 60
+            payload['rankArchive'] = {'c': all_codes,
+                                      'd': list(reversed(dates_c))[:_KEEP],
+                                      'v': list(reversed(vals_c))[:_KEEP]}
         except Exception:
             payload['archive'] = []
     else:
@@ -781,7 +795,7 @@ def load_momentum_results(names=None):
     - 绩效指标：从 performance_report.md 解析
     - 交易明细：trade_records.csv 全量(154条)
     - 每日排名：daily_ranking.csv 只取每交易日 Top10
-    - 三张图：base64 内嵌(单文件离线)
+    - 曲线图：前端内联 SVG 绘制(原 base64 内嵌三图已移除, 无前端引用)
     """
     names = names or {}
     empty = {'available': False, 'perf': [], 'trades': [], 'ranking': {},
@@ -789,9 +803,9 @@ def load_momentum_results(names=None):
              'holding': None, 'candidates': []}
     if not os.path.isdir(MOM_RESULTS):
         return empty
-    import base64, csv, re
+    import csv, re
     out = {'available': True, 'perf': [], 'trades': [], 'ranking': {},
-           'charts': {}, 'contrib': [], 'stamp': '', 'curve': [],
+           'contrib': [], 'stamp': '', 'curve': [],
            'holding': None, 'candidates': []}
     # 绩效指标 + 贡献
     md_path = os.path.join(MOM_RESULTS, 'performance_report.md')
@@ -916,17 +930,8 @@ def load_momentum_results(names=None):
                 'status': ('out' if cur_rank is None else
                            'hold' if cur_rank == 1 else 'dropped'),
             }
-    # 三张图 base64
-    for key, fn in [('equity', 'equity_curve.png'),
-                    ('drawdown', 'drawdown_curve.png'),
-                    ('positions', 'position_changes.png')]:
-        fp = os.path.join(MOM_RESULTS, fn)
-        if os.path.exists(fp):
-            try:
-                out['charts'][key] = ('data:image/png;base64,' +
-                    base64.b64encode(open(fp, 'rb').read()).decode('ascii'))
-            except Exception:
-                pass
+    # 【2026-12-13 精简】三张图 base64 内嵌已移除：前端早已改用内联SVG绘制曲线,
+    # charts 字段无任何前端引用, 属死数据(约189KB)。原始PNG仍在 results/ 目录。
     # 数据时间
     try:
         import time
@@ -2098,7 +2103,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const H=holdSrc.t, fromHolding=!!holdSrc.fromHolding;
     // 【2026-12-13 修复】持有中浮盈/现价一律用真实个券收盘价，不用账户权益曲线反推。
     // 优先区间末当天真实收盘价(pxMap)，其次 holding.last_px，最后才回退权益口径(仅历史轮次缺价时)。
-    const pxAt=(code,d)=>{const m=(D.pxMap||{})[code];return m?m[d]:null;};
+    const pxAt=(code,d)=>{const P=D.pxMap;if(!P||!P.c||!P.d)return null;const col=P.c[code];if(!col)return null;const i=P.d.indexOf(d);return i<0?null:col[i];};
     const realEndPx=pxAt(H.code,endD)||H.last_px||null;
     const buyEq=eqAtDate(H.buy), endEq=eqAtDate(endD);
     const pnl=(H.buy_px&&realEndPx)?((realEndPx/H.buy_px-1)*100)
@@ -2661,7 +2666,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
           r.rangeRet=(e0&&e1)?((e1/e0-1)*100):null;
         }
         if(r.viewHolding){ // 【2026-12-13 修复】区间末持有：浮盈/现价用真实个券收盘价，不用账户权益反推。
-          const pxAt=(code,d)=>{const m=(D.pxMap||{})[code];return m?m[d]:null;};
+          const pxAt=(code,d)=>{const P=D.pxMap;if(!P||!P.c||!P.d)return null;const col=P.c[code];if(!col)return null;const i=P.d.indexOf(d);return i<0?null:col[i];};
           const endPx=pxAt(r.code,bounds.e);
           const e0=eqAt(r.buy>=bounds.s?r.buy:bounds.s),e1=eqAt(bounds.e);
           r.floatPnl=(r.buyPx&&endPx)?((endPx/r.buyPx-1)*100)
@@ -2736,7 +2741,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const verTxt=isGap?'高开1% + 前10日涨幅>15%拦截版（双重防追高：买入日开盘高开>1%放弃；或T日选中候选前10涨幅>15%信号作废）':'基准版（不设高开过滤、不设涨幅拦截）';
     document.getElementById('momTradesNote').innerHTML=`当前显示：<b>${verTxt}</b>${rangeNote} · 共 ${rounds.length} 轮（买入→卖出配对，最新在前），其中已完成 ${rounds.filter(r=>!r.viewHolding).length} 轮、区间末持有 ${rounds.filter(r=>r.viewHolding).length} 轮。`+
       `明细口径：<b>买入信号</b>=T日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=T+1开盘（信号日与成交日为相邻两个交易日，不要混为一天）；<b>卖出成交</b>=平仓条件触发当日收盘价（与信号日同一天，非T+1；2026-12-12起与RPS轮动一致）；<b>卖出原因</b>=7条平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 风控6止损 / 风控7移动止盈）。`+
-      `<b>收益</b>=无费口径整轮收益（无滑点卖原价÷无滑点买原价−1，已剔除滑点，与页面展示的买入/卖出价自洽；如513290显示+1.27%）；<b>买入/卖出价</b>=无滑点原价（如收盘1.996而非含滑点1.9950）。区间明细按<b>卖出日</b>筛选（跨区间买入的轮次也会列出并标注"区间内收益"=区间起点权益→卖出日权益，与曲线同口径）；<b>持有中</b>浮盈=区间末权益÷买入日权益−1，现价=买入价×(1+浮盈)。全部成交 ${allTrades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
+      `<b>收益</b>=无费口径整轮收益（无滑点卖原价÷无滑点买原价−1，已剔除滑点，与页面展示的买入/卖出价自洽；如513290显示+1.27%）；<b>买入/卖出价</b>=无滑点原价（如收盘1.996而非含滑点1.9950）。区间明细按<b>卖出日</b>筛选（跨区间买入的轮次也会列出并标注"区间内收益"=区间起点权益→卖出日权益，与曲线同口径）；<b>持有中</b>浮盈/现价=区间末真实个券收盘价算（非账户权益口径）。全部成交 ${allTrades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
   };
   const mtTabs=document.getElementById('momTradeTabs');
   // 交易明细版本切换：基准版 + 高开+拦截版（2026-12-13 用户要求加回基准版对照）
