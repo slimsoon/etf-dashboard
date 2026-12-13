@@ -292,9 +292,11 @@ def calc_streaks(history, code, cur_rank, cur_r20):
     return streak, top10
 
 def trend_score(rpsv, streak, top10):
-    """强度榜趋势分 = 八周期RPS之和 + 连续强势/前10天数加分（与回测选股口径不同）"""
-    base = sum(rpsv.get(p, 0) for p in PERIODS)
-    return round(base + streak * 6 + top10 * 4, 1)
+    """趋势分（全看板统一口径，与回测选股/买入信号/候选榜完全一致）
+       = RPS20 × 连续(RPS20>=90)天数 + RPS20 × 连续前10天数 × 0.5
+       2026-12-13: 原八周期口径(八周期RPS之和+强势×6+前10×4)废弃，统一到策略口径。"""
+    r20 = rpsv.get(20, rpsv.get('20', 0))
+    return round(r20 * streak + r20 * top10 * 0.5, 1)
 
 def phase_signal(streak, rank, r20, rank_move):
     """后端 RPS20 固定口径的阶段判定（前端强度榜另按所选周期用 JS 重算，二者阈值保持一致）"""
@@ -572,7 +574,7 @@ def main():
         try:
             snaps = json.load(open(rps_hist_path, encoding='utf-8'))
             # 归档: 每个交易日的 RPS20 前10 + 日期, 供历史日报归档回看
-            # 2026-12-13: 每行补 trend(趋势分, 与强度榜同口径) / ret10 / ret20(收盘价涨幅), 按趋势分倒序
+            # 2026-12-13: 每行补 trend(趋势分, 全看板统一为策略口径=候选榜/买入信号口径) / ret10 / ret20(收盘价涨幅), 按趋势分倒序
             archive = []
             # 预计算每日 code->RPS20名次, 供趋势分中的"连续前10天数"使用
             _day_rank = [{c: i + 1 for i, (c, _v) in enumerate(
@@ -1383,11 +1385,11 @@ tr:hover td{background:#fafafa}
 <div class="rank-tabs" id="tabs"></div>
 <div class="table-scroll"><table class="rank-table" id="rankTable"></table></div>
 <div class="note" id="rankNote"></div>
-<details class="metric-doc"><summary>指标说明 · 趋势分 = 八周期RPS之和 + 强势天数×6 + 连续前10天数×4（点开看全部列与买卖用法）</summary>
+<details class="metric-doc"><summary>指标说明 · 趋势分 = RPS20×连续强势天数 + RPS20×连续前10天数×0.5（全看板统一口径，点开看全部列与买卖用法）</summary>
 <div class="mdoc-body">
-<p><b>趋势分（强度榜口径）</b> = RPS3 + RPS5 + RPS10 + RPS20 + RPS50 + RPS60 + RPS120 + RPS250（八个周期之和） + 强势天数×6 + 连续前10天数×4。<br>
-例：八周期合计 699.2、强势 2 天、连续前10 1 天 → 699.2 + 12 + 4 = <b>715.2</b> 分。分数越高＝多个周期同时强、且强势持续越久。</p>
-<div class="warn"><b>注意</b>：这个趋势分只用于「强度榜排序」和「潜伏观察 / 确认介入」候选排序。<b>RPS轮动下单用的趋势分公式不同</b>，见「RPS轮动」标签顶部的策略指标说明；两处数字不可直接比较，也不要拿强度榜分数去推断回测收益。</div>
+<p><b>趋势分（全看板统一口径）</b> = RPS20 × 连续(RPS20≥90)天数 + RPS20 × 连续前10天数 × 0.5。<br>
+例：RPS20=98、连续强势 4 天、连续前10 3 天 → 98×4 + 98×3×0.5 = <b>539</b> 分。分数越高＝短期爆发强且持续越久。此公式与「RPS轮动」下单信号、候选榜、历史日报归档<b>完全相同</b>，各处数字可直接比较。</p>
+<div class="warn"><b>2026-12-13 口径统一</b>：强度榜、潜伏/确认候选、每日排名快照、历史日报归档、RPS轮动买入信号，现全部使用同一个趋势分公式（RPS20×连续强势天数 + RPS20×连续前10天数×0.5），不再有"两套口径"。趋势分高只说明动能强，能否买入仍须满足完整买入条件（RPS20&gt;95、RPS60&gt;80、连续3日进前5、溢价≤5%）。</div>
 <table><thead><tr><th>列</th><th>含义</th><th>怎么用</th></tr></thead><tbody>
 <tr><td>#</td><td>按当前切换的 RPS 周期在候选池内降序排名，1 最强</td><td>看池内相对位置，不代表绝对涨幅</td></tr>
 <tr><td>代码 ↑↓</td><td>↑n＝比上一交易日上升 n 名，↓n＝下降 n 名，–＝不变</td><td>排名上升且强势天数增加＝动能改善</td></tr>
@@ -1396,12 +1398,12 @@ tr:hover td{background:#fafafa}
 <tr><td>强势天数</td><td><b>按当前所选周期动态计算</b>：连续 N 个交易日「该周期 RPS ≥ 90」（含当日）。切换顶部 RPS3 / RPS5 / … 标签时会按对应周期重新数，所以同一只 ETF 在不同周期下天数会变（如旅游ETF富国 RPS3=4 天、RPS5=3 天：RPS3 看近3日、反应更快更早站上90，RPS5 窗口更长、更早的弱势日会打断连续）。它衡量的是「相对强度持续了多久」，不是绝对涨幅</td><td>短周期天数多＝近期爆发快；长周期天数多＝趋势更扎实；两者都≥3 天＝短中期共振。≥3 天进入「启动期」，1–2 天只算观察</td></tr>
 <tr><td>信号</td><td>持有 / 建仓 / 观察 / 回避，由「阶段」映射而来</td><td>「建仓」≠立刻下单，实际下单要看RPS轮动的买入信号</td></tr>
 <tr><td>阶段</td><td><b>按当前所选周期判定</b>：下跌趋势（当前周期 RPS&lt;60）、启动期（当前周期 RPS≥90 且强势≥3天）、观察期（当前周期 RPS≥80 但强势不足）、分歧期（RPS 60–80 且排名前20）、退潮期（跌出前20 且 RPS≥60）、主升浪（当前周期 RPS≥90 且强势≥10天）</td><td>优先启动期 / 观察期，回避下跌趋势与退潮期</td></tr>
-<tr><td>趋势分</td><td>八周期 RPS 之和 + 强势天数×6 + 连续前10天数×4（此列固定按 RPS20 口径，不随所选周期变）</td><td>强度榜内排序用；分数高说明多周期都强且持续，不代表回测收益</td></tr>
+<tr><td>趋势分</td><td>RPS20 × 连续(RPS20≥90)天数 + RPS20 × 连续前10天数 × 0.5（固定按 RPS20 口径，不随所选周期变；与候选榜/买入信号/历史归档同口径）</td><td>强度榜内排序用；分数高说明短期动能强且持续，可直接与候选榜对比</td></tr>
 </tbody></table>
 <p><b>本页其他指标</b>：<br>
-• <b>短线异动预警</b>：潜伏＝RPS5≥85 且 RPS10≥70 但 RPS20&lt;60（早于趋势形成）；确认＝RPS3≥90、RPS5≥85、RPS10≥80（多周期共振）。5日/10日＝实际涨幅，评分＝上面的强度榜趋势分，下方进度条＝RPS5 强度（满格 100）。<br>
+• <b>短线异动预警</b>：潜伏＝RPS5≥85 且 RPS10≥70 但 RPS20&lt;60（早于趋势形成）；确认＝RPS3≥90、RPS5≥85、RPS10≥80（多周期共振）。5日/10日＝实际涨幅，评分＝统一趋势分（与候选榜同公式），下方进度条＝RPS5 强度（满格 100）。<br>
 • <b>主题地图</b>：统计 RPS20 前 40 只 ETF 的主题分布；「N只」为主题内数量，「RPS均」为主题内 RPS20 均值，红色标签表示均值≥90。<br>
-• <b>历史日报归档</b>：每日 RPS20 前十的快照，按趋势分（八周期RPS之和＋连续强势/前10天数加分，与强度榜同口径）倒序，并附 10/20 日涨幅%，可点击日期回看，用来观察主线是否持续。</p>
+• <b>历史日报归档</b>：每日 RPS20 前十的快照，按趋势分（RPS20×连续强势天数 + RPS20×连续前10天数×0.5，全看板统一口径，与候选榜/买入信号同公式）倒序，并附 10/20 日涨幅%，可点击日期回看，用来观察主线是否持续。</p>
 <p><b>使用顺序</b>：先在强度榜 / 预警里找方向和强势天数 → 再到「RPS轮动」看有没有待买信号 → 由买入信号和卖出条件决定实际操作。</p>
 </div></details>
 </div>
@@ -1458,12 +1460,12 @@ tr:hover td{background:#fafafa}
 
 </div>
 <div class="tabpane" id="pane-strategy">
-<details class="metric-doc"><summary>策略指标说明 · 下单趋势分 = RPS20×强势天数 + RPS20×连续前10×0.5（点开看买卖规则与统计口径）</summary>
+<details class="metric-doc"><summary>策略指标说明 · 趋势分 = RPS20×强势天数 + RPS20×连续前10×0.5（全看板统一口径，点开看买卖规则与统计口径）</summary>
 <div class="mdoc-body">
 <table><thead><tr><th>趋势分口径</th><th>公式</th><th>用在哪</th></tr></thead><tbody>
-<tr><td>强度榜趋势分</td><td>八周期 RPS 之和 + 强势天数×6 + 连续前10天数×4</td><td>每日观察页：强度榜排序、潜伏/确认候选排序</td></tr>
-<tr><td><b>策略趋势分（本页）</b></td><td><b>RPS20 × 连续(RPS20≥90)天数 + RPS20 × 连续前10天数 × 0.5</b></td><td>回测选股、买入信号排序</td></tr>
+<tr><td><b>统一趋势分（全看板唯一口径）</b></td><td><b>RPS20 × 连续(RPS20≥90)天数 + RPS20 × 连续前10天数 × 0.5</b></td><td>强度榜排序、潜伏/确认候选、每日排名快照、历史日报归档、回测选股、买入信号排序——全部同公式，数字可直接比较</td></tr>
 </tbody></table>
+<p style="color:var(--muted);font-size:11px">2026-12-13 起废弃原"八周期 RPS 之和 + 强势天数×6 + 连续前10天数×4"口径，全看板统一为上述策略口径。此改动只影响展示数字，<b>不影响回测收益与净值曲线</b>。</p>
 <p>例：RPS20=98、连续强势 4 天、连续前10 3 天 → 98×4 + 98×3×0.5 = <b>539</b> 分。连续天数会中断重算，所以分数变化比单看 RPS 更敏感。</p>
 <p><b>买入</b>：RPS20&gt;95 且 RPS60&gt;80，且连续 3 个交易日进入 RPS20 前 5；多只同时合格时按趋势分降序，<b>信号日溢价率（收盘价/单位净值−1）&gt;5% 的候选剔除后顺延下一名</b>（2026-12-10 落地；净值缺失不过滤）。T 日收盘确认，<b>T+1 开盘价成交</b>，买入当天不可卖（T+0 品种除外）。高开过滤版额外要求开盘涨幅≤1%，超过则放弃信号。</p>
 <p><b>卖出</b>：持仓期盘中最高价回撤≥6%（按当日收盘判定）或收盘价跌破 MA20，具体口径见下方「卖出条件口径」；触发后资金<b>留作现金</b>（零收益、无交易成本），实盘货币 ETF 停泊由用户自行操作，回测不代为模拟。</p>
@@ -1867,7 +1869,7 @@ function renderTable(){
       `<td><span class="sig-badge ${r.sig}">${r.sig}</span></td>`+
       `<td class="phase-txt phase-${r.phase}">${r.phase}</td>`+
       `<td class="score-text">${fmt(r.trendScore)}</td></tr>`).join('')+'</tbody>';
-  document.getElementById('rankNote').innerHTML=`共振底色：<span style="background:#fff2f5;padding:1px 6px;border-radius:4px">红=强(≥3周期≥90)</span> <span style="background:#fff9e9;padding:1px 6px;border-radius:4px">淡黄=中(2周期)</span> <span style="background:#eef5ff;padding:1px 6px;border-radius:4px">淡蓝=轻(1周期)</span> · <b>强势天数/排名/信号/阶段随所选周期动态重算</b>：切换 RPS 周期会按该周期重新数连续≥90天数（短周期反应更快、天数可能更长），不要跨周期直接比大小 · 趋势分固定按 RPS20 口径、不随周期变（且与RPS轮动下单分数口径不同）`;
+  document.getElementById('rankNote').innerHTML=`共振底色：<span style="background:#fff2f5;padding:1px 6px;border-radius:4px">红=强(≥3周期≥90)</span> <span style="background:#fff9e9;padding:1px 6px;border-radius:4px">淡黄=中(2周期)</span> <span style="background:#eef5ff;padding:1px 6px;border-radius:4px">淡蓝=轻(1周期)</span> · <b>强势天数/排名/信号/阶段随所选周期动态重算</b>：切换 RPS 周期会按该周期重新数连续≥90天数（短周期反应更快、天数可能更长），不要跨周期直接比大小 · 趋势分固定按 RPS20 口径、不随周期变（已与候选榜/下单信号/历史归档统一为同一公式，可直接比较）`;
 }
 renderTable();
 
@@ -2327,7 +2329,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     Array.from(el.children).forEach((b,i)=>b.classList.toggle('on',i===cur));
     const day=A[cur];
     const pctCell=(v)=>v==null?'—':`<span class="${v>0?'up':v<0?'down':''}">${v>0?'+':''}${v.toFixed(2)}</span>`;
-    tbl.innerHTML='<thead><tr><th>#</th><th>代码</th><th>名称</th><th>主题</th><th title="与强度榜同口径：8周期RPS之和+连续强势×6+连续前10×4，本表按此倒序">趋势分 ⓘ</th><th title="收盘价÷10交易日前收盘价−1">10日涨幅% ⓘ</th><th title="收盘价÷20交易日前收盘价−1">20日涨幅% ⓘ</th><th>RPS20</th><th>RPS10</th><th>RPS5</th><th>RPS60</th></tr></thead><tbody>'+
+    tbl.innerHTML='<thead><tr><th>#</th><th>代码</th><th>名称</th><th>主题</th><th title="全看板统一口径：RPS20×连续强势天数+RPS20×连续前10天数×0.5（与候选榜/买入信号同公式），本表按此倒序">趋势分 ⓘ</th><th title="收盘价÷10交易日前收盘价−1">10日涨幅% ⓘ</th><th title="收盘价÷20交易日前收盘价−1">20日涨幅% ⓘ</th><th>RPS20</th><th>RPS10</th><th>RPS5</th><th>RPS60</th></tr></thead><tbody>'+
       day.rows.map((r,i)=>`<tr><td>${i+1}</td><td class="code">${r.code}</td><td>${r.name}</td><td>${r.theme}</td><td class="up">${fmt2(r.trend)}</td><td>${pctCell(r.ret10)}</td><td>${pctCell(r.ret20)}</td><td class="up">${fmt(r.rps[20])}</td><td>${fmt(r.rps[10])}</td><td>${fmt(r.rps[5])}</td><td>${fmt(r.rps[60])}</td></tr>`).join('')+'</tbody>';
     document.getElementById('archNote').textContent=`${day.date} · RPS20 前十 · 按趋势分倒序 · 点击查看其他交易日（共 ${A.length} 天）`;
   };
