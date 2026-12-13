@@ -1284,12 +1284,12 @@ tr:hover td{background:#fafafa}
 <div class="panel use-card" id="sec-usage">
 <h2>策略适用性说明卡 · 什么行情用哪档 <span style="font-size:11px;color:var(--muted);font-weight:400">113池 / 无费逐日复利同源回测 · 隔离研究结论，非实盘承诺 · 点开看数据</span></h2>
 <div class="use-takeaway">
-<b>一句话结论</b>：<span class="pick">牛市</span>→RPS 基准+拦截（中位 +82.4%，碾压动量两版）｜<span class="pick">震荡市</span>→动量高开+拦截（四档唯一正收益、两年全胜；RPS 两版都亏）｜<span class="pick">熊市</span>→RPS 两版（2018/2026 大赚）。<b>防极端大跌</b>用 RPS 高开+拦截（创业板 −47.4% 那段唯一正收益 +8.65%）；<b>抓极端反弹</b>用动量高开+拦截（上涨段胜率 100%）。分水岭在"策略之间"而非"版本之间"，最稳做法与现役配置一致：<b>RPS 主用基准+拦截、动量主用高开+拦截</b>，不建议按市态频繁切换。
+<b>一句话结论</b>：<span class="pick">牛市</span>→RPS 基准+拦截（中位 +82.4%，碾压动量两版）｜<span class="pick">震荡市</span>→动量高开+拦截（四档唯一正收益、两年全胜；RPS 两版都亏）｜<span class="pick">熊市</span>→RPS 两版（2018/2026 大赚）。<b>防极端大跌</b>用 RPS 高开+拦截（创业板 −47.4% 那段唯一正收益 +8.65%）；<b>抓极端反弹</b>用动量高开+拦截（上涨段胜率 100%）。分水岭在"策略之间"而非"版本之间"，最稳做法与现役配置一致：<b>RPS 主用基准+拦截、动量主用高开+拦截</b>，不建议按市态频繁切换。动量基准版已降为对照参照，看板动量页主展示高开+拦截版。
 </div>
 <details class="use-detail"><summary>① 分市态适用（牛 / 熊 / 震荡）· 三态中位数年收益表与结论</summary>
 <div class="use-body">
 <p>尺子＝沪深300年度涨跌（牛 &gt;+15% / 熊 &lt;−10% / 其余震荡）：牛 3 年（19/20/25）、熊 4 年（18/22/23/26）、震荡 2 年（21/24）。下表为<b>中位数年收益</b>（括注算术均值，%）。</p>
-<table><thead><tr><th>市况</th><th>动量基准</th><th>动量高开+拦截</th><th>RPS 基准+拦截</th><th>RPS 高开+拦截</th></tr></thead><tbody>
+<table><thead><tr><th>市况</th><th>动量基准(参照)</th><th>动量高开+拦截</th><th>RPS 基准+拦截</th><th>RPS 高开+拦截</th></tr></thead><tbody>
 <tr><td><span class="use-tab">牛 3年</span></td><td>+23.3（+44.6）</td><td>+27.0（+67.5）</td><td class="up">+82.4（+84.2）</td><td>+61.2（+56.6）</td></tr>
 <tr><td><span class="use-tab bear">熊 4年</span></td><td>+2.6（+4.3）</td><td>+6.4（+11.1）</td><td>+15.9（+46.8）</td><td class="up">+16.2（+76.8）</td></tr>
 <tr><td><span class="use-tab shock">震荡 2年</span></td><td>−0.8（−0.8）</td><td class="up">+37.4（+37.4，两年全胜）</td><td class="down">−12.5（−12.5）</td><td class="down">−10.1（−10.1）</td></tr>
@@ -1299,7 +1299,7 @@ tr:hover td{background:#fafafa}
 <li><b>牛市→RPS 基准+拦截</b>：中位 +82.4% 碾压动量两版（20–27%）；牛市高开会误杀强势启动，剔 2025 后牛市中位基准 +62.9% &gt; 高开 +54.4%。</li>
 <li><b>震荡→动量高开+拦截</b>：四档唯一正收益、两年全胜（+42.6/+32.1）；RPS 两版整体失效别用。</li>
 <li><b>熊市→RPS 两版</b>：2018/2026 大赚，两版差别很小，动量偏弱。</li>
-<li><b>版本本质</b>：高开+拦截＝"防御 + 震荡增强"，震荡必配、熊市略优、牛市略吃亏，并非只适合熊市；动量基准版在四种市态里均不占优，实盘优先用高开+拦截版。</li>
+<li><b>版本本质</b>：高开+拦截＝"防御 + 震荡增强"，震荡必配、熊市略优、牛市略吃亏，并非只适合熊市；动量基准版仅作对照参照、非实盘档位；动量实盘只看高开+拦截版。</li>
 </ol>
 <div class="warn">局限：牛仅 3 年、震荡仅 2 年；2026 标"熊"但 RPS 赚 170%~293%（结构性行情，指数熊≠个股熊）。宽基年度涨跌刻画轮动策略有局限，以上为方向性结论、非铁律。</div>
 </div></details>
@@ -1308,21 +1308,21 @@ tr:hover td{background:#fafafa}
 <p>2015 起 2902 交易日、与分市态同源。尺子＝创业板ETF(159915) 与 沪深300ETF(510300)；剔除 2015 年（动量引擎预热期空仓、非主动避险）。</p>
 <p><b>点名暴跌段 2026-06-26～11-26</b>（创业板 −47.4%）：</p>
 <table><thead><tr><th>策略</th><th>区间收益</th><th>区间回撤</th><th>超额</th></tr></thead><tbody>
-<tr><td>动量基准</td><td class="down">−21.31%</td><td class="down">−34.54%</td><td>+26.1pp</td></tr>
+<tr><td>动量基准(参照)</td><td class="down">−21.31%</td><td class="down">−34.54%</td><td>+26.1pp</td></tr>
 <tr><td>动量高开+拦截</td><td class="down">−19.96%</td><td class="down">−33.41%</td><td>+27.4pp</td></tr>
 <tr><td>RPS 基准+拦截</td><td class="down">−15.49%</td><td class="down">−34.71%</td><td>+31.9pp</td></tr>
 <tr><td><b>RPS 高开+拦截</b></td><td class="up">+8.65%</td><td class="down">−18.97%</td><td>+56.1pp</td></tr>
 </tbody></table>
 <p>指数 −47.4% 暴跌里，<b>只有 RPS 高开+拦截正收益</b>，回撤只有其他三档一半。</p>
 <p><b>历史极端区间统计</b>（剔 2015；下跌 14 段 / 上涨 17 段）：</p>
-<table><thead><tr><th>场景</th><th>动量基准</th><th>动量高开+拦截</th><th>RPS 基准+拦截</th><th>RPS 高开+拦截</th></tr></thead><tbody>
+<table><thead><tr><th>场景</th><th>动量基准(参照)</th><th>动量高开+拦截</th><th>RPS 基准+拦截</th><th>RPS 高开+拦截</th></tr></thead><tbody>
 <tr><td>极端下跌 胜率/均值/最差</td><td>7.1% / −6.98% / −21.2%</td><td>14.3% / −6.05% / −21.2%</td><td>42.9% / +0.82% / −20.5%</td><td class="up">42.9% / +4.47% / −13.7%</td></tr>
 <tr><td>极端上涨 胜率/均值</td><td>94.1% / +37.6%</td><td class="up">100% / +42.2%</td><td>76.5% / +45.8%</td><td>76.5% / +44.8%</td></tr>
 </tbody></table>
 <ol>
 <li><b>防极端大跌→RPS 高开+拦截</b>：跌市均值 +4.47%、最差仅 −13.7%、回撤最浅；高开拦截对 RPS 在跌市明确加分（+0.82%→+4.47%）。</li>
 <li><b>抓极端反弹→动量高开+拦截</b>：上涨段胜率 100%、均值 +42.2%，V 型暴力反弹里动量吃到、RPS 踏空。</li>
-<li><b>动量基准版两头都不占优</b>：跌市 −6.98%/胜率 7%，涨市均值不如高开拦截——实盘优先用高开+拦截版，与分市态结论一致。</li>
+<li><b>动量基准版仅作对照参照</b>：跌市 −6.98%/胜率 7%，涨市均值不如高开拦截——非实盘档位，与分市态结论一致。</li>
 <li>高开+拦截在两种极端场景都 ≥ 对应基准，印证防追高是全天候增强，不是只在熊市有用。</li>
 </ol>
 <div class="warn">局限：RPS 上涨均值被 2025-11～2026-05 单段 +221% 撑高（结构性行情），"抓反弹看动量"应看胜率而非均值；2015 年动量空仓是预热期非主动避险，统计已剔除。</div>
@@ -2299,16 +2299,15 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     </div>`;
   };
   if(H||HG){
-    statusHtml+=`<div style="font-size:12px;color:var(--muted);margin-bottom:7px">回测末日持仓快照（基准版 与「高开&gt;1% + 前10涨幅&gt;15%拦截」版因过滤信号而持仓可能不同）</div>`+
+    statusHtml+=`<div style="font-size:12px;color:var(--muted);margin-bottom:7px">回测末日持仓快照（现役「高开+拦截版」；基准版仅作对照，可在净值曲线勾选叠加查看）</div>`+
       `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:stretch">`+
-        momHoldCard(H,'基准版','var(--blue)')+
-        momHoldCard(HG,'高开+拦截版（防追高）','var(--gold)')+
+        momHoldCard(HG,'高开+拦截版（现役）','var(--gold)')+
       `</div>`;
   }
   // ② 截面第一 vs 当前持仓：同标的=继续持有无新信号；不同标的=待买信号
   if(CAND.length){
     const first=CAND[0];
-    const sameAsHold = H && H.code===first.code;
+    const sameAsHold = HG && HG.code===first.code;  // 现役=高开+拦截版，持仓一致性按其判定
     if(sameAsHold){
       statusHtml+=`<div class="bsig-top" style="margin-top:14px"><span class="bsig-badge hold">无新信号</span>`+
         `<b style="font-size:15px">截面第一 = 当前持仓</b>`+
@@ -2366,7 +2365,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     {k:'1y',n:244,label:'近一年'},{k:'all',n:0,label:'全部'},
     {k:'custom',n:0,label:'自定义区间'},
   ];
-  let range='all', showGap=false;
+  let range='all', showGap=true;   // 基准版作为参照虚线默认叠加，主图=现役高开+拦截版
   let customStart='', customEnd='';
   const benchSel2=new Set();
   if(curve.length){
@@ -2374,7 +2373,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const hasGap=M.gap1&&M.gap1.available&&Object.keys(M.gap1.curve||{}).length>0;
     const cFirst=curve[0].d, cLast=curve[curve.length-1].d;
     tabsEl.innerHTML=RANGES.map(r=>`<button data-r="${r.k}" class="${r.k==='all'?'on':''}">${r.label}</button>`).join('')+
-      (hasGap?`<label style="margin-left:12px;font-size:12px;cursor:pointer;color:var(--muted)"><input type="checkbox" id="momGapToggle" style="vertical-align:middle"> 叠加高开+拦截版</label>`:'')+
+      (hasGap?`<label style="margin-left:12px;font-size:12px;cursor:pointer;color:var(--muted)"><input type="checkbox" id="momGapToggle" checked style="vertical-align:middle"> 叠加基准版（参照）</label>`:'')+
       `<span class="custom-range" id="momCustom"><input type="date" id="momCS" value="${cFirst}" min="${cFirst}" max="${cLast}"><span style="color:var(--muted)">至</span><input type="date" id="momCE" value="${cLast}" min="${cFirst}" max="${cLast}"><button class="range-apply" id="momApply">应用</button><span id="momCustomMsg" style="color:var(--muted)"></span></span>`;
     const gt=document.getElementById('momGapToggle');
     if(gt)gt.onchange=()=>{showGap=gt.checked;renderCurve();};
@@ -2454,9 +2453,14 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   })();
   const gapNoFeeMap={};gapNoFeeCurve.forEach(p=>{gapNoFeeMap[p.d]=p.eq;});
   function renderCurve(){
+    // 现役=高开+拦截版走主图(红实线)；基准版退为叠加参照(蓝虚线)。仅本函数内局部互换，
+    //   交易明细仍按各自版本引用原始 noFeeCurve/gapNoFeeCurve，不受影响。
+    const _main = gapNoFeeCurve.length ? gapNoFeeCurve : noFeeCurve;
+    const _ref  = gapNoFeeCurve.length ? noFeeCurve : [];
+    const _refMap={}; _ref.forEach(p=>{_refMap[p.d]=p.eq;});
     const el=document.getElementById('momCurve');
-    if(!noFeeCurve.length){el.innerHTML='<div class="note">净值数据未生成</div>';return;}
-    const seg=sliceCurve(noFeeCurve,range);
+    if(!_main.length){el.innerHTML='<div class="note">净值数据未生成</div>';return;}
+    const seg=sliceCurve(_main,range);
     if(!seg.length){el.innerHTML='<div class="note">该区间无数据</div>';return;}
     const base=seg[0].eq;
     const vals=seg.map(p=>p.eq/base);
@@ -2466,9 +2470,9 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const bSeries=benchSeries(seg.map(p=>p.d),benchSel2);
     // 高开1%版叠加（同日期对齐、各自起点归一化；两条线同为无费用口径，可直接比较）
     let gvals=[];
-    if(showGap && gapNoFeeCurve.length){
-      const gbase=gapNoFeeMap[seg[0].d];
-      gvals=seg.map(p=>{const gv=gapNoFeeMap[p.d];return (gv!=null&&gbase)?gv/gbase:null;});
+    if(showGap && _ref.length){
+      const gbase=_refMap[seg[0].d];
+      gvals=seg.map(p=>{const gv=_refMap[p.d];return (gv!=null&&gbase)?gv/gbase:null;});
     }
     const hasGap=gvals.filter(v=>v!=null).length>1;
     // 统一 Y 轴范围：策略 + 指数 + 高开版
@@ -2482,9 +2486,9 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const gpts=hasEwGap()?gvals.map((v,i)=>v!=null?`${X(i)},${Y(v)}`:'').filter(Boolean).join(' '):'';
     function hasEwGap(){return gvals.filter(v=>v!=null).length>1;}
     // 末端标注：策略/指数/高开版，带避让
-    const endVals=[{v:vals[vals.length-1],c:'var(--red)',t:'策略'}];
+    const endVals=[{v:vals[vals.length-1],c:'var(--red)',t:'高开+拦截(现役)'}];
     bSeries.forEach(b=>endVals.push({v:b.vals[b.vals.length-1],c:b.color,t:b.name}));
-    if(hasEwGap())endVals.push({v:gvals.filter(v=>v!=null).pop(),c:'var(--blue)',t:'高开过滤'});
+    if(hasEwGap())endVals.push({v:gvals.filter(v=>v!=null).pop(),c:'var(--blue)',t:'基准(参照)'});
     let prevY=-99;
     const endLabels=endVals.slice().sort((a,b)=>Y(a.v)-Y(b.v)).map(o=>{
       let y=Y(o.v);if(y-prevY<13)y=prevY+13;prevY=y;
@@ -2497,7 +2501,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     // 区间统计（与RPS轮动口径一致：区间/区间收益/最大回撤/轮次/胜率/平均持仓）
     const cum=(vals[vals.length-1]-1)*100;
     let pk=1,mdd=0;for(const v of vals){pk=Math.max(pk,v);mdd=Math.min(mdd,v/pk-1);}
-    const gapStat=hasEwGap()?`<span>高开+拦截版 <b style="color:var(--blue)">${((gvals.filter(v=>v!=null).pop()-1)*100)>0?'+':''}${fmt2((gvals.filter(v=>v!=null).pop()-1)*100)}%</b> <span style="color:var(--muted)">(虚线)</span></span>`:'';
+    const gapStat=hasEwGap()?`<span>基准版(参照) <b style="color:var(--blue)">${((gvals.filter(v=>v!=null).pop()-1)*100)>0?'+':''}${fmt2((gvals.filter(v=>v!=null).pop()-1)*100)}%</b> <span style="color:var(--muted)">(虚线)</span></span>`:'';
     const svg=`<svg class="curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
       <line x1="${PAD}" y1="${MAIN_H-PAD}" x2="${X(seg.length-1)}" y2="${MAIN_H-PAD}" stroke="var(--line)"/>
       <line x1="${PAD}" y1="${y1}" x2="${X(seg.length-1)}" y2="${y1}" stroke="var(--muted)" stroke-dasharray="3 3" opacity="0.5"/>
@@ -2508,7 +2512,8 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     </svg>`;
     // 区间内已完成轮次统计：SELL记录带 hold/ret
     const sD=seg[0].d,eD=seg[seg.length-1].d,pick2=(s,k)=>{const m=(s||'').match(new RegExp(k+'=([^ ]+)'));return m?m[1]:'';};
-    const closed=(M.trades||[]).filter(t=>t[5]==='OK'&&t[2].includes('SELL')&&t[1]>=sD&&t[1]<=eD)
+    const mainTrades=_main===gapNoFeeCurve?((M.gap1&&M.gap1.trades)||[]):(M.trades||[]);  // 与主图同版本(现役高开版)
+    const closed=mainTrades.filter(t=>t[5]==='OK'&&t[2].includes('SELL')&&t[1]>=sD&&t[1]<=eD)
       .map(t=>({ret:parseFloat(pick2(t[6],'ret')),hold:parseFloat(pick2(t[6],'hold'))}))
       .filter(x=>!isNaN(x.ret));
     const wins=closed.filter(x=>x.ret>0).length;
@@ -2530,7 +2535,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   // ---- 交易明细：BUY/SELL 配对成轮次卡片（基准版 / 高开1%版切换，与 RPS 轮动明细同格式）----
   const pick=(s,k)=>{const m=(s||'').match(new RegExp(k+'=([^ ]+)'));return m?m[1]:'';};
   const gapAvail=!!(M.gap1&&M.gap1.trades&&M.gap1.trades.length);
-  let momTradeMode='base';
+  let momTradeMode=gapAvail?'gap':'base';   // 现役默认高开版；无高开数据时回退基准
   const buildRounds=(trades)=>{
     const okN=trades.filter(t=>t[5]==='OK').length;
     const asc=trades.slice().reverse(); // 最新在前 → 转正序按 BUY/SELL 配对
@@ -2662,15 +2667,8 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       `<b>收益</b>=无费口径整轮收益（无滑点卖原价÷无滑点买原价−1，已剔除滑点，与页面展示的买入/卖出价自洽；如513290显示+1.27%）；<b>买入/卖出价</b>=无滑点原价（如收盘1.996而非含滑点1.9950）。区间明细按<b>卖出日</b>筛选（跨区间买入的轮次也会列出并标注"区间内收益"=区间起点权益→卖出日权益，与曲线同口径）；<b>持有中</b>浮盈=区间末权益÷买入日权益−1，现价=买入价×(1+浮盈)。全部成交 ${allTrades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
   };
   const mtTabs=document.getElementById('momTradeTabs');
-  if(gapAvail){
-    mtTabs.innerHTML=`<button data-mtmode="base" class="${momTradeMode==='base'?'on':''}">基准版</button><button data-mtmode="gap" class="${momTradeMode==='gap'?'on':''}">高开+拦截版（防追高）</button>`;
-    mtTabs.querySelectorAll('button').forEach(b=>{
-      b.onclick=()=>{
-        mtTabs.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
-        momTradeMode=b.dataset.mtmode;renderMomTrades();
-      };
-    });
-  }else{mtTabs.style.display='none';}
+  // 基准版退为参照：交易明细只展示现役高开+拦截版，不再提供版本切换
+  mtTabs.style.display='none';
   renderMomTrades();
 
   // ---- 每日排名 Top10 ----
