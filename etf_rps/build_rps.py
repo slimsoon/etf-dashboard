@@ -1560,19 +1560,13 @@ tr:hover td{background:#fafafa}
 <p style="color:var(--muted);font-size:11px">2026-12-13 起废弃原"八周期 RPS 之和 + 强势天数×6 + 连续前10天数×4"口径，全看板统一为上述策略口径。此改动只影响展示数字，<b>不影响回测收益与净值曲线</b>。</p>
 <p>例：RPS20=98、连续强势 4 天、连续前10 3 天 → 98×4 + 98×3×0.5 = <b>539</b> 分。连续天数会中断重算，所以分数变化比单看 RPS 更敏感。</p>
 <p><b>买入</b>：RPS20&gt;95 且 RPS60&gt;80，且连续 3 个交易日进入 RPS20 前 5；多只同时合格时按趋势分降序，<b>信号日溢价率（收盘价/单位净值−1）&gt;5% 的候选剔除后顺延下一名</b>（2026-12-10 落地；净值缺失不过滤）。T 日收盘确认，<b>T+1 开盘价成交</b>，买入当天不可卖（T+0 品种除外）。高开过滤版额外要求开盘涨幅≤1%，超过则放弃信号。</p>
-<p><b>卖出</b>：持仓期盘中最高价回撤≥6%（按当日收盘判定）或收盘价跌破 MA20，具体口径见下方「卖出条件口径」；触发后资金<b>留作现金</b>（零收益、无交易成本），实盘货币 ETF 停泊由用户自行操作，回测不代为模拟。</p>
+<p><b>卖出</b>：持仓期盘中最高价回撤≥6%（按当日收盘判定，盘中最低价跌破但收盘收回不卖；上影线会抬高基准）或收盘价跌破 MA20；触发后资金<b>留作现金</b>（零收益、无交易成本），实盘货币 ETF 停泊由用户自行操作，回测不代为模拟。</p>
 <p><b>一句话用法</b>：有买入信号 → 下一交易日开盘按信号 ETF 调仓；无信号 → 继续持有并盯回撤6%/MA20；触发卖出 → 转现金等待新信号。</p>
 </div></details>
 <div class="panel" id="sec-strategy-live"><h2>买卖信号实时判定 <span style="font-size:11px;color:var(--muted);font-weight:400">仅预判 · T日收盘确认 / T+1开盘执行 · 盘中未收盘会变动</span></h2>
 <div id="rotLive"></div></div>
 <div class="panel" id="sec-buy"><h2>买入信号 <span id="buySigStamp" style="font-size:11px;font-weight:400"></span></h2><div id="buySignal"></div></div>
 <div class="panel" id="sec-replay"><h2>RPS轮动回测 <span id="replayMeta" style="font-size:11px;color:var(--muted);font-weight:400">趋势分选股 · 回撤6%/破MA20卖出</span></h2>
-<div class="rule-note"><b>卖出条件口径（回撤6%）</b>：以持仓期<span class="hl">最高价</span>（取盘中最高价 high）为基准，当<span class="hl">当日收盘价</span>相对该高点回撤 ≥ 6% 时卖出。<br>
-• <b>按收盘判定，不按盘中最低点</b>：盘中最低价曾跌到 −6% 以下、但收盘收回（收盘回撤不足6%）→ <b>不卖</b>；只有收盘价仍满足回撤 ≥6% 才触发。<br>
-• 高点基准取持仓期内<b>盘中最高价</b>（不是收盘最高价），所以一根盘中冲高的上影线也会抬高基准。<br>
-• 卖出价 = 触发日收盘价；T+1 品种买入当天不可卖，次日才可（T+0 品种不受限）。<br>
-• 实测中不少交易出现过「盘中回撤≥6% 但收盘收回」，按口径均<b>未卖出</b>——若按盘中最低点算，这些会被提前洗出。<br>
-• 另一卖出条件「跌破MA20」同样用<b>收盘价</b>判定：收盘价低于20日均线才卖，盘中跌破但收盘收回不算。</div>
 <div class="replay-tabs" id="replayTabs"></div><div class="range-tabs" id="rangeTabs"></div><div class="bench-sel" id="replayBench"></div><div id="replay"></div></div>
 <div class="panel" id="sec-sigarch"><h2>买入信号归档 <span style="font-size:11px;color:var(--muted);font-weight:400">近30个交易日 · 实盘口径（完整买入条件 + 溢价顺延 + 前10日涨幅拦截）· 只记30天</span></h2><div class="scroll"><table id="sigArchTable"></table></div><div class="note" id="sigArchNote"></div></div>
 </div>
@@ -1601,15 +1595,6 @@ tr:hover td{background:#fafafa}
 <div class="scroll" style="max-height:420px;overflow:auto"><table id="momRankTable"></table></div>
 <div class="note" id="momRankNote"></div></div>
 
-<div class="panel" id="sec-mom-disclosure"><h2>数据口径与风险提示 <span style="font-size:11px;color:var(--muted);font-weight:400">回测可信度边界 · 必读</span></h2>
-<div class="note" style="line-height:1.9">
-<b>1. 幸存者偏差与数据截断</b>：当前池 138 只为存续 ETF，退市标的不可得；且起始日统一为 2024-01-16（数据源截断），"上市满120日"实为"数据满120日"。<b>不可宣称 2015 年以来长期表现</b>。<br>
-<b>2. 回测区间</b>：起点 2025-01-02，历史有限，结果不代表长期策略表现；<b>未做参数优化</b>，全部为 V1.1 冻结参数基准。<br>
-<b>3. 成交额缺口</b>：K线无成交额字段，3000 万流动性门槛用 <b>v×close</b> 估算；截面 amt20 属未来数据，未用于历史回测。<br>
-<b>4. 复权口径</b>：采用 long 源<b>自研 fix_split</b>（对单日涨跌&gt;20% 跳变归一化），非标准前复权；分红除息类小跳变未处理，可能影响长期动量。<br>
-<b>5. 执行假设</b>：<b>买入</b>＝T 日收盘出信号、T+1 开盘价成交；<b>卖出</b>＝平仓条件触发当日收盘价成交（2026-12-12 拍板改为与 RPS 轮动一致，原为 T+1 开盘卖）；含佣金万2.5（最低5元）与滑点 0.05%；成交失败保留原持仓并记录，下一交易日继续处理。<br>
-<b>6. 溢价过滤：回测 OFF / 实盘 ON（2026-12-13 拍板）</b>：<b>回测收益曲线统一 premium OFF</b>（不剔除溢价）——因净值数据仅 2024-12 起，且「顺延下一名」会彻底改变单标的持仓路径、把绝对收益放大失真（例：动量基准 2026 年在 ON 下 +118.6%、OFF 下仅 +23.8%，ON 的虚高是顺延踩中牛股的运气，不是策略能力）；OFF 下高开+拦截反而反超基准（+43.1% vs +23.8%）。<b>实盘买入信号仍开启溢价闸门</b>：单位净值取东方财富历史净值（2024-12 起全池138只），溢价率＝T日收盘价/T日单位净值−1，&gt;5% 剔除并顺延下一名；T日净值近似盘中IOPV（实盘以交易软件实时溢价率为准），净值缺失不过滤。结论：两种口径下核心排名（高开+拦截&gt;基准、RPS&gt;动量、震荡市只有动量高开正收益）均不变，策略选择不受影响。
-</div></div>
 </div>
 <div class="footer" id="footer"></div>
 <div class="sidenav" id="sidenav">
@@ -1755,7 +1740,7 @@ async function refreshLive(){
   const GROUPS={
     daily:[['sec-hero','顶部总览'],['sec-decision','今日决策'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档'],['sec-usage','策略适用性说明卡']],
     strategy:[['sec-strategy-live','买卖信号实时判定'],['sec-buy','买入信号'],['sec-replay','RPS轮动回测'],['sec-sigarch','买入信号归档']],
-    momentum:[['sec-mom-live','买卖信号实时判定'],['sec-mom-perf','回测绩效总览'],['sec-mom-curves','净值曲线'],['sec-mom-trades','交易明细'],['sec-mom-ranking','每日排名快照'],['sec-mom-disclosure','数据口径与风险提示']]
+    momentum:[['sec-mom-live','买卖信号实时判定'],['sec-mom-perf','回测绩效总览'],['sec-mom-curves','净值曲线'],['sec-mom-trades','交易明细'],['sec-mom-ranking','每日排名快照']]
   };
   let cur='daily';
   const activePane=()=>document.getElementById('pane-'+cur);
@@ -2369,20 +2354,9 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       <div style="color:var(--muted);margin-top:4px">T+1 制度下追高开会锁定一天无法止损；过滤后最差单笔由 −15.6% 收敛至 −12.5%。</div>
       <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 8px">${R.skippedGaps.filter(g=>g.date>=startD&&g.date<=endD).slice(0,12).map(g=>`<span style="font-size:11px;color:var(--muted)">${g.date} ${g.name} 高开<b class="up">+${fmt(g.gap)}%</b></span>`).join('')}</div>
     </div>`:'';
-  // 前10日涨幅>15%拦截清单（2026-12-12拍板：基准版/高开版两版都叠加）
-  const r10All=R.run10Blocked||[];
-  const r10In=r10All.filter(g=>g.date>=startD&&g.date<=endD);
-  const run10Block=(R.run10Limit>0&&r10All.length)?
-    `<details class="safe-detail" style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:9px 12px;margin:10px 0;font-size:12px">
-      <summary style="cursor:pointer"><b style="color:var(--gold)">前10日涨幅&gt;${R.run10Limit}%拦截：选中候选涨幅过高则整条信号作废（全期 ${r10All.length} 次 / 本区间 ${r10In.length} 次）</b></summary>
-      <div style="color:var(--muted);margin-top:6px">T日收盘选出的候选若前10个交易日涨幅超阈值，当日不出买入信号、保持空仓，不顺延下一名、不当日回买（与动量轮动同口径）。长历史6起点验证：B节奏下拦截为稳定正贡献。</div>
-      <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px 8px">${r10In.slice(0,16).map(g=>`<span style="font-size:11px;color:var(--muted)">${g.date} ${g.name} 前10涨幅<b class="up">+${fmt(g.run10)}%</b></span>`).join('')}</div>
-      ${r10In.length>16?`<div class="note" style="margin-top:5px">本区间共 ${r10In.length} 次，仅列最近16次</div>`:''}
-    </details>`:'';
   el.innerHTML=svg+
     `<div class="statline"><span>区间 <b>${startD} ~ ${endD}</b></span><span>区间收益 <b class="${cls(cum)}">${cum>0?'+':''}${fmt2(cum)}%</b></span><span>最大回撤 <b class="down">${fmt2(mdd)}%</b></span><span>轮次 <b>${statTrades.length}</b></span><span>胜率 <b>${fmt(winRate)}%</b></span><span>平均持仓 <b>${fmt(avgDays)}天</b></span></div>`+
-    benchBlock+ovBlock+q2Block+gapBlock+run10Block+
-    (R.premiumFiltered&&R.premiumFiltered.length?`<div class="note" style="border-left:3px solid var(--red)"><b>高溢价剔除（共 ${R.premiumFiltered.length} 次）</b>：信号日溢价率&gt;${R.premiumThreshold||5}% 的候选被剔除，按趋势分顺延下一名；口径=收盘价/当日单位净值−1，净值缺失不过滤。<div style="margin-top:4px;color:var(--muted)">${R.premiumFiltered.slice(0,6).map(x=>`${x.date} ${x.name||x.code} <b class="up">+${x.premium}%</b>`).join(' · ')}${R.premiumFiltered.length>6?' ...':''}</div></div>`:'')+
+    benchBlock+ovBlock+q2Block+gapBlock+
     `<div class="note">买入：${R.buyRule}${R.gapLimit?`<br>追高过滤：开盘高开>${R.gapLimit}% 放弃`:''}${R.run10Limit>0?`<br>涨幅拦截：T日选中候选前10日涨幅>${R.run10Limit}% 则整条信号作废、保持空仓（不顺延、不当日回买）`:''}<br>卖出：${R.sellRule}（回撤6%按持仓期盘中最高价→当日收盘价判定，盘中插针收盘收回不卖；跌破MA20按收盘价判定）<br><span style="color:var(--ink)">红线=策略净值（空仓持币）${bSeries.length?'，彩色虚线=所选指数':''}${ovPts?'，金色虚线=叠加对照版':''}${q2Pts?'，蓝色点线=连续2日版':''}</span></div>`+
     `<div style="margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:13px">轮动明细</b>`+
       `<span class="tabs" id="rpsTradeTabs" style="display:inline-flex"><button data-tmode="orig" class="${tradeMode==='orig'?'on':''}">基准+拦截版</button><button data-tmode="gap" class="${tradeMode==='gap'?'on':''}">高开+拦截版（防追高）</button>${hasQ2?`<button data-tmode="q2" class="${tradeMode==='q2'?'on':''}">基准+拦截+连续2日版</button>`:''}</span>`+
