@@ -16,6 +16,7 @@ LONG_CACHE = os.path.join(DATA, 'kline_long.json')
 HIST_RPS = os.path.join(DATA, 'rps_history.json')   # 逐日RPS截面(回测基础)
 REPLAY_CACHE = os.path.join(DATA, 'replay_cache.json')
 REPLAY_GAP_CACHE = os.path.join(DATA, 'replay_gap_cache.json')  # 高开过滤版
+REPLAY_Q2_CACHE = os.path.join(DATA, 'replay_q2_cache.json')  # 基准+拦截+连续2日版(看板叠加档)
 GAP_LIMIT = 1.0  # 买入日高开超过前收盘 1% 则放弃该信号
 EQWEIGHT_CACHE = os.path.join(DATA, 'eqweight_cache.json')  # ETF池等权净值曲线
 NAV_CACHE = os.path.join(DATA, 'nav_all.json')  # 全池历史单位净值(高溢价过滤)
@@ -856,9 +857,17 @@ def main():
     print(f'[replay-gap>{GAP_LIMIT}%] {replay_gap["rounds"]}轮 | 累计{replay_gap["cumulative"]}% | '
           f'回撤{replay_gap["maxDrawdown"]}% | 规避高开{len(replay_gap["skippedGaps"])}次 | '
           f'run10拦截{replay_gap["run10BlockedCount"]}次')
-    # ETF 池等权净值曲线, 注入两版供对比
+    # 基准+拦截+连续2日版: 同一份 names/snaps/trend_data 直接生成(看板叠加档)。
+    # 与基准版同源, 差异仅来自"排名连续2日跌出前3卖出换可下单第一"; 无需联网二次取名称,
+    # 避免独立脚本复刻校验因名称抖动静默ABORT。CI 7步与本地一键更新的第1步即自动产出。
+    replay_q2 = build_replay(snaps, names, codes, trend_data=trend_data,
+                             run10_limit=RUN10_LIMIT, rank_exit_need=2)
+    print(f'[replay-q2 连续2日] {replay_q2["rounds"]}轮 | 累计{replay_q2["cumulative"]}% | '
+          f'回撤{replay_q2["maxDrawdown"]}% | 排名卖出{replay_q2["rankExitCount"]}次')
+    # ETF 池等权净值曲线, 注入三版供对比
     eqw = build_eqweight(snaps)
-    for rp, path in [(replay, REPLAY_CACHE), (replay_gap, REPLAY_GAP_CACHE)]:
+    for rp, path in [(replay, REPLAY_CACHE), (replay_gap, REPLAY_GAP_CACHE),
+                     (replay_q2, REPLAY_Q2_CACHE)]:
         rp['eqWeight'] = eqw['curve']
         json.dump(rp, open(path, 'w', encoding='utf-8'), ensure_ascii=False)
     print(f'[eqweight] {eqw["count"]}日 | 期末净值{eqw["curve"][-1]["eq"]}')
