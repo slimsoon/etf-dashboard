@@ -1397,7 +1397,8 @@ tr:hover td{background:#fafafa}
 .live-check .ck-name{flex:1;color:var(--ink);font-weight:700}
 .live-check .ck-val{color:var(--muted);font-variant-numeric:tabular-nums}
 /* 卖出7条 */
-.live-sell-list{display:flex;flex-direction:column;gap:8px}
+.live-sell-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(max-width:760px){.live-sell-list{grid-template-columns:1fr}}
 .live-sell{display:grid;grid-template-columns:64px 1fr 176px;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff}
 @media(max-width:760px){.live-sell{grid-template-columns:56px 1fr;}.live-sell .ls-meter{grid-column:1/-1}}
 .live-sell.touch{border-color:#fecaca;background:#fff5f5}
@@ -2625,18 +2626,9 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   if(CAND.length){
     const first=CAND[0];
     const sameAsHold = HG && HG.code===first.code;  // 现役=高开+拦截版，持仓一致性按其判定
-    if(sameAsHold){
-      statusHtml+=`<div class="bsig-top" style="margin-top:14px"><span class="bsig-badge hold">无新信号</span>`+
-        `<b style="font-size:15px">截面第一 = 当前持仓</b>`+
-        `<span style="font-size:12px;color:var(--muted)">${lastDate} 收盘截面</span></div>`+
-        `<div class="bsig-grid">`+
-          `<div class="bsig-kv"><div class="k">截面第一</div><div class="v" style="font-size:14px">${first.name} <span class="code">${first.code}</span></div></div>`+
-          `<div class="bsig-kv"><div class="k">评分</div><div class="v up">${fmt(first.score)}</div></div>`+
-          `<div class="bsig-kv"><div class="k">20日涨幅</div><div class="v ${cls(first.m1)}">${first.m1>0?'+':''}${fmt(first.m1)}%</div></div>`+
-          `<div class="bsig-kv"><div class="k">下一交易日</div><div class="v" style="font-size:14px">继续持有</div></div>`+
-        `</div>`+
-        `<div class="note" style="margin-top:10px">已持有该标的，按「不换仓」原则下一交易日无买入动作。交易明细中的历史成交与此处末日截面不是同一笔。</div>`;
-    } else {
+    // 【2026-12-14 精简】截面第一=当前持仓时不再单独显示"无新信号"块——上方已有"当前持仓"卡，内容重复。
+    // 无新买入信号由上方持仓卡 + "暂无卖出触发"已充分表达；仅在截面第一≠持仓时才显示"待买入"。
+    if(!sameAsHold){
       statusHtml+=`<div class="bsig-top" style="margin-top:14px"><span class="bsig-badge">待买入</span>`+
         `<b style="font-size:17px">${first.name} <span class="code">${first.code}</span></b>`+
         `<span style="font-size:12px;color:var(--muted)">${lastDate} 收盘截面第一 · T+1 开盘执行</span></div>`+
