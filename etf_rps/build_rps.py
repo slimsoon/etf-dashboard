@@ -1565,7 +1565,7 @@ tr:hover td{background:#fafafa}
 </div></details>
 <div class="panel" id="sec-strategy-live"><h2>买卖信号实时判定 <span style="font-size:11px;color:var(--muted);font-weight:400">仅预判 · T日收盘确认 / T+1开盘执行 · 盘中未收盘会变动</span></h2>
 <div id="rotLive"></div></div>
-<div class="panel" id="sec-buy"><h2>买入信号 <span style="font-size:11px;color:var(--muted);font-weight:400">T日收盘确认 · T+1开盘执行；无待买信号时显示当前持仓</span></h2><div id="buySignal"></div></div>
+<div class="panel" id="sec-buy"><h2>买入信号 <span id="buySigStamp" style="font-size:11px;font-weight:400"></span></h2><div id="buySignal"></div></div>
 <div class="panel" id="sec-replay"><h2>RPS轮动回测 <span id="replayMeta" style="font-size:11px;color:var(--muted);font-weight:400">趋势分选股 · 回撤6%/破MA20卖出</span></h2>
 <div class="rule-note"><b>卖出条件口径（回撤6%）</b>：以持仓期<span class="hl">最高价</span>（取盘中最高价 high）为基准，当<span class="hl">当日收盘价</span>相对该高点回撤 ≥ 6% 时卖出。<br>
 • <b>按收盘判定，不按盘中最低点</b>：盘中最低价曾跌到 −6% 以下、但收盘收回（收盘回撤不足6%）→ <b>不卖</b>；只有收盘价仍满足回撤 ≥6% 才触发。<br>
@@ -2035,6 +2035,20 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
 (function(){
   const el=document.getElementById('buySignal'); if(!el)return;
   const R=D.replay||{}, RG=D.replayGap||{};
+  // 数据时点标注: replay 缓存由后台重算生成, 盘中可能是未收盘动态K线, 必须显著标记,
+  // 避免把盘中信号当成收盘定稿信号下单(收盘确认前候选/触发都可能变化)。
+  const ST=D.dataStamp||{};
+  const _stampHtml=()=>{
+    const t=document.getElementById('buySigStamp');
+    if(ST.isLive){
+      if(t)t.innerHTML='<b style="color:var(--gold)">⚠ 盘中未收盘 · 数据 '+ (ST.fetchedAt||'-') +' · 收盘确认前信号可能变化</b>';
+      return '<div class="live-tip" style="margin-bottom:11px"><b>⚠ 盘中未收盘数据（非定稿）</b>：下方买入信号来自 <b>'+(ST.fetchedAt||'-')+'</b> 的盘中动态 K 线（数据日 '+(ST.dataDate||'-')+'），<b>收盘确认前 RPS／趋势分／候选与触发与否都可能变化</b>。本面板为预判，<b>请以收盘后重新生成的定稿信号为准</b>，不要在收盘前据此下单。</div>';
+    }
+    const note=ST.note||'';
+    if(t)t.innerHTML='<span style="color:var(--green)">✓ '+(note||'收盘定稿')+' · 数据 '+(ST.dataDate||'-')+'</span>';
+    return '<div class="note" style="margin-bottom:11px;font-size:11px">数据时点：<b>'+(ST.dataDate||'-')+'</b> · '+(note||'收盘定稿')+'（后台更新于 '+(ST.fetchedAt||'-')+'）。买入信号 T 日收盘确认、T+1 开盘执行。</div>';
+  };
+  const stampHtml=_stampHtml();
   const p=R.pending;
   if(p){
     const gp=RG.pending;
@@ -2042,7 +2056,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     const gapTxt=gp?`高开+拦截版：同样买入 ${gp.code} ${gp.name}`:
       (skip?`高开+拦截版：放弃该信号（买入日高开 ${skip.gap}% ＞ ${RG.gapLimit||1}%）`:'高开+拦截版：无对应信号');
     const r10Txt=(R.run10Limit>0&&p.sigRun10!=null)?`<div class="bsig-kv"><div class="k">前10日涨幅</div><div class="v ${p.sigRun10>R.run10Limit?'down':'up'}">${p.sigRun10>0?'+':''}${fmt(p.sigRun10)}%（≤${R.run10Limit}% 才买）</div></div>`:'';
-    el.innerHTML=
+    el.innerHTML=stampHtml+
       `<div class="bsig-top"><span class="bsig-badge">待买入</span>`+
       `<b style="font-size:17px">${p.code} ${p.name}</b>`+
       `<span style="font-size:12px;color:var(--muted)">信号日 ${p.signalDate} · ${p.execRule}</span></div>`+
@@ -2082,7 +2096,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
         `<div class="recent-sig" style="font-size:11px">信号日 <b>${hold.sigDate||'-'}</b> · RPS20 <b>${fmt(hold.sigR20)}</b> · 趋势分 <b>${Number(hold.sigScore||0).toFixed(1)}</b></div>
       </div>`;
     };
-    el.innerHTML=`<div style="font-size:12px;color:var(--muted);margin-bottom:7px">回测末日持仓（基准+拦截版 与「高开+拦截版」可能因过滤/拦截信号而持仓不同）；当日无新买入信号则继续持有。两版均已叠加「前10日涨幅>15%拦截」。</div>`+
+    el.innerHTML=stampHtml+`<div style="font-size:12px;color:var(--muted);margin-bottom:7px">回测末日持仓（基准+拦截版 与「高开+拦截版」可能因过滤/拦截信号而持仓不同）；当日无新买入信号则继续持有。两版均已叠加「前10日涨幅>15%拦截」。</div>`+
       `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:stretch">`+
         rpsHoldCard(h,'基准+拦截版','var(--blue)',R.curve||[])+
         rpsHoldCard(hg,'高开+拦截版','var(--gold)',RG.curve||[])+
@@ -2091,7 +2105,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     return;
   }
   const last=(R.trades||[])[0];
-  el.innerHTML=
+  el.innerHTML=stampHtml+
     `<div class="bsig-top"><span class="bsig-badge safe">当前空仓</span>`+
     `<b style="font-size:17px">资金留作现金</b></div>`+
     `<div class="note" style="margin-top:0">当日无待买入信号。资金持币观望（零收益），等 RPS20&gt;95、RPS60&gt;80 且连续 3 日进入 RPS20 前 5 的信号出现后，下一交易日开盘切入。</div>`+
@@ -2116,7 +2130,8 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     return base;
   };
   const tableBuy=(rows)=>`<table><thead><tr><th title="全池趋势分名次，与昨N同口径"># ⓘ</th><th>代码</th><th>名称</th><th>趋势分</th><th>RPS20</th><th>RPS60</th><th>状态</th></tr></thead><tbody>${rows.map(rowBuy).join('')}</tbody></table>`;
-  el.innerHTML+=`<div class="cand-box"><h3>明日候选 · 真正可下单候选 <span style="font-size:11px;color:var(--muted);font-weight:400">${R.candidateDate||''} 收盘截面</span></h3>`+
+  const _candStamp=(D.dataStamp&&D.dataStamp.isLive)?`<b style="color:var(--gold)">${R.candidateDate||''} 盘中未收盘截面 · 收盘前可能变化</b>`:`<span style="color:var(--green)">${R.candidateDate||''} 收盘定稿截面</span>`;
+  el.innerHTML+=`<div class="cand-box"><h3>明日候选 · 真正可下单候选 <span style="font-size:11px;font-weight:400">${_candStamp}</span></h3>`+
     `<div class="note" style="margin-top:0">只列出<b>满足完整买入条件</b>的候选（RPS20&gt;95、RPS60&gt;80、连续3日进RPS20前5、溢价≤5%），按趋势分倒序；榜首带霸榜天数与前10日涨幅。<br><b>此表趋势分＝${R.candidateDate||''} 当前截面实时值</b>，与上方持仓卡「信号日趋势分」同一公式、但<b>日期不同不可直接比较</b>——强势天数衰减，分数会随时间回落。</div>`+
     (bs.length?tableBuy(bs):'<div class="note">今日无满足全部买入条件的候选。</div>')+
     `</div>`;

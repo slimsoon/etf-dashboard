@@ -17,9 +17,11 @@ def main():
     # 与 engine_v2.main() 完全相同的数据加载
     kl = json.load(open(ev.LONG_CACHE, encoding='utf-8'))
     codes = json.load(open(ev.CODES_JSON, encoding='utf-8'))
-    # 关键: 现有 replay_cache.json 是用 names=code(名称未接入)生成的, T+0判断按code。
-    # 用同样的方式才能逐点复刻出 426.1%, 保证 q2 与看板基准版可比(分叉仅来自排名卖出)。
-    names = {c: c for c in codes}
+    # 关键: 现役 replay_cache.json 由 engine_v2.main() 用 fetch_names() 真实名称生成
+    # (2026-12-14 10:22 起)。T+0 判断按真实名称, 159502 当日买卖拆笔口径与 code 不同。
+    # 必须用同一份 names 才能逐点 0 差异复刻现役, 保证 q2 与看板基准版可比(分叉仅来自排名卖出)。
+    from build_rps import fetch_names
+    names = fetch_names(codes)
     snaps = ev.load_snapshots()
     trend = ev.precompute_trend(snaps)
 
