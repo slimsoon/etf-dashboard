@@ -380,19 +380,27 @@ def main():
     for r in sorted(resonance, key=lambda x: x['rps'][3], reverse=True):
         if r['theme'] not in short_themes: short_themes.append(r['theme'])
     short_themes = short_themes[:3]
-    # 短线异动主题的成分 ETF：池内该主题按 RPS20 降序前 5（rows 已按 RPS20 降序）
+    # 短线异动主题的成分 ETF：只列真正触发该主题共振的标的（resonance 中属于该主题的），
+    # 按 RPS3 降序。2026-12-14 改：原来取"池内该主题 RPS20 前5"，常不含触发异动的那几只，点开看不到异动原因。
     short_term_members = {}
     for t in short_themes:
+        members = [x for x in resonance if x['theme'] == t]
+        members.sort(key=lambda x: x['rps'].get(3, 0), reverse=True)
         short_term_members[t] = [
             {'code': r['code'], 'name': r['name']}
-            for r in [x for x in rows if x['theme'] == t][:5]
+            for r in members
         ]
 
     # 潜伏观察 / 确认介入
+    # 2026-12-14 修正：
+    #  - 确认池加 R20>=80 门槛（原无门槛，混入强度榜判"回避"的 R20<60 标的，与"确认介入"名不符实；
+    #    同时因 watch 要求 R20<60、confirm 要求 R20>=80，两池互斥，原有重叠标的自然消除）。
+    #  - 两池均改按短周期 RPS 排序（原按趋势分，而趋势分吃 R20：watch 因 R20<60 恒为0分排序失效，
+    #    confirm 按趋势分排与"看短周期共振"的筛选口径拧着）。watch 按 RPS5、confirm 按 RPS3。
     watch = [r for r in rows if r['rps'].get(5,0)>=85 and r['rps'].get(10,0)>=70 and r['rps'].get(20,0)<60]
-    confirm = resonance
-    watch.sort(key=lambda r: r['trendScore'], reverse=True)
-    confirm.sort(key=lambda r: r['trendScore'], reverse=True)
+    confirm = [r for r in resonance if r['rps'].get(20,0)>=80]
+    watch.sort(key=lambda r: r['rps'].get(5, 0), reverse=True)
+    confirm.sort(key=lambda r: r['rps'].get(3, 0), reverse=True)
 
     # 主题地图
     tmap = []
@@ -476,12 +484,12 @@ def main():
             'prevMainlines': prev_main or [],
             'mainlineRule': '中期主线按 RPS20 前 12 的主题聚合；主题按 ETF 名称关键词归类，非申万行业；“其他”为未命中关键词的兜底类',
             'mainlineChangeRule': '箭头对比上一交易日主线前三：红↑=新晋/排名上升，绿↓=跌出/排名下降，灰→=仍在前三且排名不变',
-            'shortTermRule': '短线异动主线按 RPS3/5/10 共振候选中 RPS3 领先的不同主题取前三；下方成分＝池内该主题按 RPS20 排序前 5 只',
+            'shortTermRule': '短线异动主线按 RPS3/5/10 共振候选中 RPS3 领先的不同主题取前三；下方成分＝该主题中真正触发共振的标的（R3≥90/R5≥85/R10≥80），按 RPS3 降序',
         },
         'earlyAlerts': {
             'watch': watch[:6], 'confirm': confirm[:8],
-            'watchRule': '潜伏观察：RPS5≥85 且 RPS10≥70，但 RPS20<60',
-            'confirmRule': '确认介入：RPS3≥90、RPS5≥85、RPS10≥80，短线多周期共振',
+            'watchRule': '潜伏观察：RPS5≥85 且 RPS10≥70，但 RPS20<60（中期趋势尚未形成，早于趋势的早期观察、非买入信号），按 RPS5 降序、无趋势分评分',
+            'confirmRule': '确认介入：RPS3≥90、RPS5≥85、RPS10≥80 且 RPS20≥80（短线多周期共振，中期已转强；RPS20<60 的回避标的不纳入），按 RPS3 降序、无趋势分评分',
         },
         'leaders': rows[:8], 'rankings': rows, 'marketMap': tmap,
         'history': [{'date': h['date'], 'title': h['date']+' ETF RPS 日报'} for h in reversed(history)],
@@ -1465,8 +1473,8 @@ tr:hover td{background:#fafafa}
 </div>
 <div class="main-tabs" id="mainTabs"><button data-pane="daily" class="on">每日观察</button><button data-pane="strategy">RPS轮动</button><button data-pane="momentum">动量轮动</button></div>
 <div class="tabpane on" id="pane-daily">
-<div class="panel" id="sec-decision"><h2>今日决策</h2><div id="decision"></div></div>
-<div class="panel" id="sec-alerts"><h2>短线异动预警</h2><div class="alert-grid" id="alerts"></div></div>
+<div class="panel" id="sec-decision"><h2>今日主线速览 <span id="decisionStamp" style="font-size:11px;font-weight:400"></span></h2><div id="decision"></div></div>
+<div class="panel" id="sec-alerts"><h2>短线异动预警 <span id="alertsStamp" style="font-size:11px;font-weight:400"></span></h2><div class="alert-grid" id="alerts"></div></div>
 <div class="panel" id="sec-rank">
 <div class="rank-head"><h2 style="margin:0">ETF 强度榜</h2><div class="rt-sw" id="rankViewSw"><button data-view="strong" class="on">强度榜</button><button data-view="trend">趋势榜</button></div></div>
 <div class="rank-intro" id="rankIntro"></div>
@@ -1489,7 +1497,7 @@ tr:hover td{background:#fafafa}
 <tr><td>趋势分</td><td>RPS20 × 连续(RPS20≥90)天数 + RPS20 × 连续前10天数 × 0.5（固定按 RPS20 口径，不随所选周期变；与候选榜/买入信号/历史归档同口径）</td><td>强度榜内排序用；分数高说明短期动能强且持续，可直接与候选榜对比</td></tr>
 </tbody></table>
 <p><b>本页其他指标</b>：<br>
-• <b>短线异动预警</b>：潜伏＝RPS5≥85 且 RPS10≥70 但 RPS20&lt;60（早于趋势形成）；确认＝RPS3≥90、RPS5≥85、RPS10≥80（多周期共振）。5日/10日＝实际涨幅，评分＝统一趋势分（与候选榜同公式），下方进度条＝RPS5 强度（满格 100）。<br>
+• <b>短线异动预警</b>：潜伏＝RPS5≥85 且 RPS10≥70 但 RPS20&lt;60（早于趋势形成、中期未转强），按 RPS5 降序；确认＝RPS3≥90、RPS5≥85、RPS10≥80 <b>且 RPS20≥80</b>（多周期共振且中期已转强），按 RPS3 降序。两池互斥、均为观察名单<b>非买入信号</b>，且无趋势分评分（趋势分吃 R20，不适合作短周期观察排序）。5日/10日＝实际涨幅，下方进度条＝RPS5 强度（满格 100）。<br>
 • <b>主题地图</b>：统计 RPS20 前 40 只 ETF 的主题分布；「N只」为主题内数量，「RPS均」为主题内 RPS20 均值，红色标签表示均值≥90。<br>
 • <b>历史日报归档</b>：每日<b>全池按趋势分取前十</b>的快照（与候选榜/买入信号同口径，不再只看 RPS20 前十，趋势分高但 RPS20 略低的标的也会收录，行号可直接与候选榜"昨N"对照），按趋势分（RPS20×连续强势天数 + RPS20×连续前10天数×0.5）倒序，并附 10/20 日涨幅%，可点击日期回看，用来观察主线是否持续。<br>
 • <b>买入信号归档</b>：近 30 个交易日每日<b>该买谁</b>的回溯（实盘口径），＝当日完整买入条件（RPS20&gt;95、RPS60&gt;80、连续≥3日进前5）筛出的合格候选里趋势分第一；溢价&gt;5% 剔除顺延前一名、前10日涨幅&gt;15% 则当日作废不顺延。附趋势分/RPS20/RPS60/进前5天数/溢价/前10日涨幅与状态，方便查历史信号为何有效或被废。只记 30 天、只记截面信号（不叠加持仓状态）。</p>
@@ -1738,7 +1746,7 @@ async function refreshLive(){
   const nav=document.getElementById('sidenav'),btn=document.getElementById('snBtn'),list=document.getElementById('snList');
   if(!nav||!btn||!list)return;
   const GROUPS={
-    daily:[['sec-hero','顶部总览'],['sec-decision','今日决策'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档'],['sec-usage','策略适用性说明卡']],
+    daily:[['sec-hero','顶部总览'],['sec-decision','今日主线速览'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档'],['sec-usage','策略适用性说明卡']],
     strategy:[['sec-strategy-live','买卖信号实时判定'],['sec-buy','买入信号'],['sec-replay','RPS轮动回测'],['sec-sigarch','买入信号归档']],
     momentum:[['sec-mom-live','买卖信号实时判定'],['sec-mom-perf','回测绩效总览'],['sec-mom-curves','净值曲线'],['sec-mom-trades','交易明细'],['sec-mom-ranking','每日排名快照']]
   };
@@ -1802,6 +1810,16 @@ async function refreshLive(){
 // 市场温度/建议仓位/Top10均RPS/风险等级区域已按需求移除
 
 const DE=D.decision;
+// 数据时点徽章: 盘中明确标注未收盘/非定稿(与买入信号同口径), 收盘后标注定稿
+(function(){
+  const ST=D.dataStamp||{};
+  const html=ST.isLive
+    ?'<b style="color:var(--gold)">⚠ 盘中未收盘 · 收盘前会变动</b>'
+    :'<span style="color:var(--green)">✓ '+(ST.note||'收盘定稿')+'</span>';
+  const d=document.getElementById('decisionStamp'),a=document.getElementById('alertsStamp');
+  if(d)d.innerHTML=html;
+  if(a)a.innerHTML=html;
+})();
 const CHG_DIR={
   new:  {a:'↑',c:'var(--red)',   label:'新晋前三'},
   up:   {a:'↑',c:'var(--red)',   label:'名次上升'},
@@ -1831,7 +1849,7 @@ document.getElementById('decision').innerHTML=`
 <div class="ml-members">${mlMembersHtml}</div></div>
 <div style="margin-bottom:10px"><b style="font-size:13px">短线异动</b> <div class="tags" style="margin-top:6px">${DE.shortTermMainlines.map(t=>`<span class="tag b">${t}</span>`).join('')||'<span style="color:var(--muted);font-size:12px">暂无</span>'}</div>
 <div class="ml-members">${stMembersHtml}</div></div>
-<div style="margin-bottom:10px"><b style="font-size:13px">主线变化</b> <span style="color:var(--muted);font-size:11px">${prevLine}</span> <div class="tags" style="margin-top:6px">${chgHtml||'<span style="color:var(--muted);font-size:12px">无变化</span>'}</div></div>
+<div style="margin-bottom:10px"><b style="font-size:13px">主线变化</b> <span style="color:var(--muted);font-size:11px">${prevLine} · 箭头＝主题排名变化（红↑升/绿↓降），非价格涨跌</span> <div class="tags" style="margin-top:6px">${chgHtml||'<span style="color:var(--muted);font-size:12px">无变化</span>'}</div></div>
 <div class="note">${DE.mainlineRule}<br>${DE.mainlineChangeRule}<br>${DE.shortTermRule}</div>`;
 
 function alertBox(title,items,rule,clsName){
@@ -1839,7 +1857,7 @@ function alertBox(title,items,rule,clsName){
     const rp=r.rps;
     return `<div class="item"><div><span class="nm">${r.name}</span><span class="cd">${r.code} · ${r.theme}</span></div>
     <div class="rps-line"><span>R3 <b>${fmt(rp[3])}</b></span><span>R5 <b>${fmt(rp[5])}</b></span><span>R10 <b>${fmt(rp[10])}</b></span><span>R20 <b>${fmt(rp[20])}</b></span></div>
-    <div class="rps-line"><span>5日 <b class="${cls(r.ret['5'])}">${fmt(r.ret['5'])}%</b></span><span>10日 <b class="${cls(r.ret['10'])}">${fmt(r.ret['10'])}%</b></span><span>评分 <b>${fmt(r.trendScore)}</b></span></div>
+    <div class="rps-line"><span>5日 <b class="${cls(r.ret['5'])}">${fmt(r.ret['5'])}%</b></span><span>10日 <b class="${cls(r.ret['10'])}">${fmt(r.ret['10'])}%</b></span></div>
     <div class="mini"><i style="width:${Math.min(r.rps[5]||0,100)}%"></i></div></div>`;
   }).join('')||'<div style="color:var(--muted);font-size:12px">暂无符合条件标的</div>'}<div class="note">${rule}</div></div>`;
 }
