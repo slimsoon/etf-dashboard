@@ -1,10 +1,10 @@
 {
- "date": "2026-12-11",
- "generatedAt": "2026-12-13 11:08:07",
+ "date": "2026-12-14",
+ "generatedAt": "2026-12-14 12:19:50",
  "holding": {
   "code": "CASH",
-  "date": "2026-12-11",
-  "equity": 2142252.02,
+  "date": "2026-12-14",
+  "equity": 5054770.73,
   "buyPx": null,
   "buyDate": null,
   "state": "CASH"
@@ -12,55 +12,55 @@
  "buy": {
   "code": "512690",
   "name": "酒ETF鹏华",
-  "score": 98.53,
+  "score": 98.97,
   "rank": 1,
-  "m1": 9.55,
+  "m1": 10.36,
   "sameAsHold": false,
-  "leadDays": 3,
-  "runup10": 10.3,
+  "leadDays": 4,
+  "runup10": 12.39,
   "run10Blocked": false,
   "allPass": true,
   "checks": [
    {
     "k": "评分≥75",
     "pass": true,
-    "cur": "98.5",
+    "cur": "99.0",
     "thr": "75"
    },
    {
     "k": "20日涨幅>0",
     "pass": true,
-    "cur": "+9.5%",
+    "cur": "+10.4%",
     "thr": "通过"
    },
    {
     "k": "价格>MA20",
     "pass": true,
-    "cur": "0.4820>0.4494",
+    "cur": "0.4900>0.4517",
     "thr": "通过"
    },
    {
     "k": "MA20>MA60",
     "pass": true,
-    "cur": "0.4494>0.4309",
+    "cur": "0.4517>0.4322",
     "thr": "通过"
    },
    {
     "k": "价格>20日前MA20",
     "pass": true,
-    "cur": "0.4820>0.4398",
+    "cur": "0.4900>0.4414",
     "thr": "通过"
    },
    {
     "k": "MA20>20日前MA60",
     "pass": true,
-    "cur": "0.4494>0.4268",
+    "cur": "0.4517>0.4275",
     "thr": "通过"
    },
    {
     "k": "溢价≤5%",
     "pass": true,
-    "cur": "+0.12%",
+    "cur": "+1.79%",
     "thr": "5%"
    }
   ],
