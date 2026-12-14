@@ -1511,7 +1511,7 @@ tr:hover td{background:#fafafa}
 • <b>短线异动预警</b>：潜伏＝RPS5≥85 且 RPS10≥70 但 RPS20&lt;60（早于趋势形成、中期未转强），按 RPS5 降序；确认＝RPS3≥90、RPS5≥85、RPS10≥80 <b>且 RPS20≥80</b>（多周期共振且中期已转强），按 RPS3 降序。两池互斥、均为观察名单<b>非买入信号</b>，且无趋势分评分（趋势分吃 R20，不适合作短周期观察排序）。5日/10日＝实际涨幅，下方进度条＝RPS5 强度（满格 100）。<br>
 • <b>主题地图</b>：统计 RPS20 前 40 只 ETF 的主题分布；「N只」为主题内数量，「RPS均」为主题内 RPS20 均值，红色标签表示均值≥90。<br>
 • <b>历史日报归档</b>：每日<b>全池按趋势分取前十</b>的快照（与候选榜/买入信号同口径，不再只看 RPS20 前十，趋势分高但 RPS20 略低的标的也会收录，行号可直接与候选榜"昨N"对照），按趋势分（RPS20×连续强势天数 + RPS20×连续前10天数×0.5）倒序，并附 10/20 日涨幅%，可点击日期回看，用来观察主线是否持续。<br>
-• <b>买入信号归档</b>：近 30 个交易日每日<b>该买谁</b>的回溯（实盘口径），＝当日完整买入条件（RPS20&gt;95、RPS60&gt;80、连续≥3日进前5）筛出的合格候选里趋势分第一；溢价&gt;5% 剔除顺延前一名、前10日涨幅&gt;15% 则当日作废不顺延。附趋势分/RPS20/RPS60/进前5天数/溢价/前10日涨幅与状态，方便查历史信号为何有效或被废。只记 30 天、只记截面信号（不叠加持仓状态）。</p>
+• <b>买入信号归档</b>：近 30 个交易日每日<b>该买谁</b>的回溯（实盘口径），＝当日完整买入条件（RPS20&gt;95、RPS60&gt;80、连续≥3日进前5）筛出的合格候选里趋势分第一；溢价&gt;5% 剔除顺延前一名、前10日涨幅&gt;15% 则当日作废不顺延。附趋势分/RPS20/RPS60/进前5天数/前10日涨幅与状态，方便查历史信号为何有效或被废。只记 30 天、只记截面信号（不叠加持仓状态）。<b>溢价列已移除</b>（净值滞后、历史回溯不准），筛选时仍按溢价≤5% 剔除顺延。</p>
 <p><b>使用顺序</b>：先在强度榜 / 预警里找方向和强势天数 → 再到「RPS轮动」看有没有待买信号 → 由买入信号和卖出条件决定实际操作。</p>
 </div></details>
 </div>
@@ -2471,7 +2471,6 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   tbl.innerHTML='<thead><tr><th>信号日</th><th>代码</th><th>名称</th><th>主题</th>'+
     '<th title="RPS20×连续强势天数+RPS20×连续前10天数×0.5，合格候选里最高">趋势分 ⓘ</th>'+
     '<th>RPS20</th><th>RPS60</th><th title="连续多少个交易日进 RPS20 前5（需≥3）">进前5 ⓘ</th>'+
-    '<th title="信号日收盘价/当日单位净值−1；>5%剔除顺延（净值缺失不过滤）">溢价% ⓘ</th>'+
     `<th title="信号日收盘÷10交易日前收盘−1；>${lim}%信号作废、不顺延">前10日涨幅% ⓘ</th>`+
     '<th>状态</th></tr></thead><tbody>'+
     S.map(x=>{
@@ -2481,14 +2480,14 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
                  :`<span class="sig" title="当日无标的同时满足完整买入条件">无信号</span>`);
       return `<tr><td>${x.date}</td><td class="code">${x.code||'—'}</td><td>${x.name}</td><td>${x.theme}</td>`+
         `<td class="up">${x.trend==null?'—':fmt2(x.trend)}</td><td>${x.r20==null?'—':fmt(x.r20)}</td><td>${x.r60==null?'—':fmt(x.r60)}</td>`+
-        `<td>${x.code?x.streak5+'天':'—'}</td><td>${pct(x.premium)}</td><td>${pct(x.runup10)}</td><td>${st}</td></tr>`;
+        `<td>${x.code?x.streak5+'天':'—'}</td><td>${pct(x.runup10)}</td><td>${st}</td></tr>`;
     }).join('')+'</tbody>';
   const nValid=S.filter(x=>x.code&&!x.blocked).length;
   const nBlock=S.filter(x=>x.blocked).length;
   document.getElementById('sigArchNote').innerHTML=
     `近 ${S.length} 个交易日：有效信号 <b>${nValid}</b> 天 · 追高作废 <b>${nBlock}</b> 天 · 无信号 <b>${S.length-nValid-nBlock}</b> 天。`+
     `信号＝当日完整买入条件筛出的合格候选里趋势分第一（RPS20&gt;95、RPS60&gt;80、连续≥3日进前5）；溢价&gt;5% 剔除顺延前一名，前10日涨幅&gt;${lim}% 则当日作废、不顺延。`+
-    `仅记录截面信号，未叠加持仓状态（实盘持仓中不另起买点，须卖出后才切换）；此为展示层回溯，不改回测。净值截至 ${D.navDate||'—'}。`;
+    `仅记录截面信号，未叠加持仓状态（实盘持仓中不另起买点，须卖出后才切换）；此为展示层回溯，不改回测。溢价列已移除（单位净值滞后、历史回溯不准），但筛选时仍按溢价≤5% 剔除顺延。`;
 })();
 
 // ===== 买卖信号实时判定（仅展示层预判，不改执行口径、不动回测）=====
