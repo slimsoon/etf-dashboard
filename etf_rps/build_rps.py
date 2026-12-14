@@ -1498,7 +1498,6 @@ tr:hover td{background:#fafafa}
 </div>
 <div class="panel" id="sec-map"><h2>主题地图 · 前40</h2><div id="map"></div></div>
 <div class="panel" id="sec-archive"><h2>历史日报归档</h2><div class="arch-date" id="archDates"></div><div class="scroll"><table id="archTable"></table></div><div class="note" id="archNote"></div></div>
-<div class="panel" id="sec-sigarch"><h2>买入信号归档 <span style="font-size:11px;color:var(--muted);font-weight:400">近30个交易日 · 实盘口径（完整买入条件 + 溢价顺延 + 前10日涨幅拦截）· 只记30天</span></h2><div class="scroll"><table id="sigArchTable"></table></div><div class="note" id="sigArchNote"></div></div>
 <div class="panel use-card" id="sec-usage">
 <h2>策略适用性说明卡 · 什么行情用哪档 <span style="font-size:11px;color:var(--muted);font-weight:400">113池 / 无费逐日复利同源回测 · 隔离研究结论，非实盘承诺 · 点开看数据</span></h2>
 <div class="note" style="font-size:11px;margin-bottom:8px">下表结论已用 <b>premium ON / OFF 两种口径双跑验证</b>，核心排名（高开+拦截&gt;基准、震荡市只有动量高开正收益、暴跌段 RPS 高开最强）均不变；看板收益曲线一律显示 premium OFF 裸口径，实盘信号另留溢价闸门。末列 <b>RPS 基准+拦截+连续2日</b> 为新增增强档（隔离研究，与 RPS 基准列<b>同源同口径、逐年0差异复刻</b>）：在基准+拦截之上叠加"趋势分全池排名连续2日跌出前3 → 收盘卖出并当日换入可下单第一"，<b>拦截（前10日涨幅&gt;15%信号作废）全程开启</b>，全样本 +1900.1%，未纳入看板主策略。</div>
@@ -1575,6 +1574,7 @@ tr:hover td{background:#fafafa}
 • 实测中不少交易出现过「盘中回撤≥6% 但收盘收回」，按口径均<b>未卖出</b>——若按盘中最低点算，这些会被提前洗出。<br>
 • 另一卖出条件「跌破MA20」同样用<b>收盘价</b>判定：收盘价低于20日均线才卖，盘中跌破但收盘收回不算。</div>
 <div class="replay-tabs" id="replayTabs"></div><div class="range-tabs" id="rangeTabs"></div><div class="bench-sel" id="replayBench"></div><div id="replay"></div></div>
+<div class="panel" id="sec-sigarch"><h2>买入信号归档 <span style="font-size:11px;color:var(--muted);font-weight:400">近30个交易日 · 实盘口径（完整买入条件 + 溢价顺延 + 前10日涨幅拦截）· 只记30天</span></h2><div class="scroll"><table id="sigArchTable"></table></div><div class="note" id="sigArchNote"></div></div>
 </div>
 <div class="tabpane" id="pane-momentum"><div class="panel" id="sec-mom-live"><h2>买卖信号实时判定 <span style="font-size:11px;color:var(--muted);font-weight:400">仅预判 · 买入T日收盘确认/T+1开盘成交 · 卖出触发当日收盘成交 · 盘中未收盘会变动</span></h2>
 <div id="momLive"></div></div>
@@ -1753,8 +1753,8 @@ async function refreshLive(){
   const nav=document.getElementById('sidenav'),btn=document.getElementById('snBtn'),list=document.getElementById('snList');
   if(!nav||!btn||!list)return;
   const GROUPS={
-    daily:[['sec-hero','顶部总览'],['sec-decision','今日决策'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档'],['sec-sigarch','买入信号归档'],['sec-usage','策略适用性说明卡']],
-    strategy:[['sec-strategy-live','买卖信号实时判定'],['sec-buy','买入信号'],['sec-replay','RPS轮动回测']],
+    daily:[['sec-hero','顶部总览'],['sec-decision','今日决策'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档'],['sec-usage','策略适用性说明卡']],
+    strategy:[['sec-strategy-live','买卖信号实时判定'],['sec-buy','买入信号'],['sec-replay','RPS轮动回测'],['sec-sigarch','买入信号归档']],
     momentum:[['sec-mom-live','买卖信号实时判定'],['sec-mom-perf','回测绩效总览'],['sec-mom-curves','净值曲线'],['sec-mom-trades','交易明细'],['sec-mom-ranking','每日排名快照'],['sec-mom-disclosure','数据口径与风险提示']]
   };
   let cur='daily';
@@ -2341,28 +2341,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       </div>
       ${sigBar(t)}</div>`;
   }).join('');
-  // 空仓持币连续段: 从明细版本曲线切片提取, 折叠展示
-  const cashSegCurve=detailCurve.length?detailCurve:curve;
-  const cashSegs=[]; let seg=null;
-  for(const p of cashSegCurve){
-    if(p.pos==='CASH'||p.pos==='现金'){
-      if(!seg) seg={start:p.date,end:p.date,n:1};
-      else {seg.end=p.date;seg.n++;}
-    }else if(seg){cashSegs.push(seg);seg=null;}
-  }
-  if(seg) cashSegs.push(seg);
-  const safeDays=cashSegs.reduce((a,s)=>a+s.n,0);
-  const sellReason={};(RD.trades||[]).forEach(t=>{if(t.end&&t.reason) sellReason[t.end]=t.reason;});
-  const recentSegs=cashSegs.slice().reverse();
-  const safeSegBlock=cashSegs.length?
-    `<details class="safe-detail"><summary>空仓持币：区间内 <b>${safeDays}</b> 个交易日 / <b>${cashSegs.length}</b> 段（占区间 ${fmt(safeDays/curve.length*100)}%）· 点击展开看空仓日期</summary>
-      <div style="color:var(--muted);font-size:11px;margin:7px 0 3px">每段=卖出后到下次买入前的空仓期，资金留作现金；按最近优先，最多列16段。</div>
-      ${recentSegs.slice(0,16).map(s=>{
-        const reason=sellReason[s.start]||'';
-        return `<div class="safe-seg"><b style="color:var(--ink)">${s.start} ~ ${s.end}</b> · <b>${s.n}</b> 个交易日${reason?` · 上笔卖出原因 <b style="color:${reason==='回撤6%'?'var(--green)':'var(--blue)'}">${reason}</b>`:''}</div>`;
-      }).join('')}
-      ${recentSegs.length>16?`<div class="note" style="margin-top:5px">区间内共 ${cashSegs.length} 段空仓，仅列最近16段</div>`:''}
-    </details>`:'';
+  // 【2026-12-14】空仓持币折叠块已移除（用户要求精简版面）
   const benchBlock=bSeries.length?
     `<div style="background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:9px 12px;margin:10px 0;font-size:12px">
       <b>指数对比（彩色虚线，起点归一）</b> · ${bSeries.map(b=>{
@@ -2408,8 +2387,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     `<div style="margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:13px">轮动明细</b>`+
       `<span class="tabs" id="rpsTradeTabs" style="display:inline-flex"><button data-tmode="orig" class="${tradeMode==='orig'?'on':''}">基准+拦截版</button><button data-tmode="gap" class="${tradeMode==='gap'?'on':''}">高开+拦截版（防追高）</button>${hasQ2?`<button data-tmode="q2" class="${tradeMode==='q2'?'on':''}">基准+拦截+连续2日版</button>`:''}</span>`+
       `<span style="font-size:11px;color:var(--muted)">${rpsVerLabel} · 卖出日在区间内或区间末持有，最近16轮；跨区间买入轮次标注「区间内收益」</span></div>`+(hld+trades||'<div class="note">该区间无交易</div>')+
-    (periodTrades.length>16?`<div class="note">区间内共 ${periodTrades.length} 轮，仅展示最近16轮</div>`:'')+
-    safeSegBlock;
+    (periodTrades.length>16?`<div class="note">区间内共 ${periodTrades.length} 轮，仅展示最近16轮</div>`:'');
     // 明细版本切换按钮（在明细区，与曲线版本解耦）
     const tt=document.getElementById('rpsTradeTabs');
     if(tt)tt.querySelectorAll('button').forEach(b=>{
@@ -2547,7 +2525,7 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   }
 
   // 卖出条件实时判定
-  html+=`<div class="live-sec-title"><span class="live-dot"></span>卖出条件实时判定 <span class="live-sub">${isCash?'当前空仓':'持仓 '+((P.name||L.holding.code||'')+' '+(L.holding.code||''))}</span></div>`;
+  html+=`<div class="live-sec-title"><span class="live-dot"></span>卖出条件实时判定 <span class="tag" style="font-size:10px;padding:2px 7px;background:var(--gold);color:#fff">现役高开+拦截版</span> <span class="live-sub">${isCash?'当前空仓':'持仓 '+((P.name||L.holding.code||'')+' '+(L.holding.code||''))}</span></div>`;
   if(isCash){
     html+=`<div class="note">当前空仓，无卖出条件需要判定。</div>`;
   }else{
@@ -2617,8 +2595,9 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     </div>`;
   };
   if(H||HG){
-    statusHtml+=`<div style="font-size:12px;color:var(--muted);margin-bottom:7px">回测末日持仓快照（现役「高开+拦截版」；基准版仅作对照，可在净值曲线勾选叠加查看）</div>`+
+    statusHtml+=`<div style="font-size:12px;color:var(--muted);margin-bottom:7px">回测末日持仓快照（高开+拦截版＝现役主策略；基准版并列仅供对照）</div>`+
       `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:stretch">`+
+        momHoldCard(H,'基准版（对照）','var(--muted)')+
         momHoldCard(HG,'高开+拦截版（现役）','var(--gold)')+
       `</div>`;
   }
@@ -2642,14 +2621,14 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
         `<div class="note" style="margin-top:10px">截面第一与当前持仓不同，下一交易日开盘切入；若评分&lt;75 或绝对动量未全过则继续持币。</div>`;
     }
   }
-  // ③ 明日候选（绝对动量通过 Top5）
+  // ③ 明日候选（绝对动量通过 Top4 · 2026-12-14 由 Top5 精简为前4）
   if(CAND.length){
     // 霸榜标记：只标在榜首(#1)，与实时买一同口径；数据来自只读信号JSON，code一致才标，避免张冠李戴
     const ML=(M.liveSignals&&M.liveSignals.buy)||{};
     statusHtml+=`<div class="bsig-top" style="margin-top:14px"><span class="bsig-badge safe">明日候选</span>`+
-      `<b style="font-size:14px">绝对动量通过 · Top5</b><span style="font-size:11px;color:var(--muted);font-weight:400"> · 榜首带霸榜天数与前10日涨幅</span></div>`+
+      `<b style="font-size:14px">绝对动量通过 · Top4</b><span style="font-size:11px;color:var(--muted);font-weight:400"> · 榜首带霸榜天数与前10日涨幅</span></div>`+
       `<div class="bsig-grid">`+
-        CAND.map((c,i)=>`<div class="bsig-kv"><div class="k">#${c.rank}</div><div class="v" style="font-size:13px">${c.name||c.code} <span class="code">${c.code}</span> <span class="up">${fmt(c.score)}</span>${i===0&&ML.code===c.code?leadMark(ML,'需先过买入门槛（评分≥75且5项绝对动量全过）才计入，未合格日中断重算'):''}</div></div>`).join('')+
+        CAND.slice(0,4).map((c,i)=>`<div class="bsig-kv"><div class="k">#${c.rank}</div><div class="v" style="font-size:13px">${c.name||c.code} <span class="code">${c.code}</span> <span class="up">${fmt(c.score)}</span>${i===0&&ML.code===c.code?leadMark(ML,'需先过买入门槛（评分≥75且5项绝对动量全过）才计入，未合格日中断重算'):''}</div></div>`).join('')+
       `</div>`;
   }
   const momStatus=document.getElementById('momStatus');if(momStatus)momStatus.innerHTML=statusHtml;

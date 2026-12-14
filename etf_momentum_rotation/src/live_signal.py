@@ -23,6 +23,9 @@ from premium_filter import PremiumFilter
 ROOT = os.path.normpath(os.path.join(HERE, '..'))
 RPS_DATA = os.path.normpath(os.path.join(ROOT, '..', 'etf_rps', 'data'))
 MOM_RESULTS = os.path.join(ROOT, 'results')
+# 2026-12-14: 现役主策略=高开+拦截版，实时判定的"持仓"改读高开版回测产出(results_gap1)，
+# 使持仓代码/建仓价/成本与看板"现役高开+拦截版"一致。截面排名仍读基准版(results)，两版排名本就相同。
+MOM_GAP_RESULTS = os.path.join(ROOT, 'results_gap1')
 OUT = os.path.join(RPS_DATA, 'live_signals.json')
 
 
@@ -50,9 +53,9 @@ def _ranking_map():
 
 
 def _holding():
-    """末日持仓 + 建仓信息，读回测产出。"""
-    dp = os.path.join(MOM_RESULTS, 'daily_positions.csv')
-    tp = os.path.join(MOM_RESULTS, 'trade_records.csv')
+    """末日持仓 + 建仓信息，读现役高开+拦截版回测产出(results_gap1)。"""
+    dp = os.path.join(MOM_GAP_RESULTS, 'daily_positions.csv')
+    tp = os.path.join(MOM_GAP_RESULTS, 'trade_records.csv')
     last = None
     if os.path.exists(dp):
         with open(dp, encoding='utf-8-sig') as f:
