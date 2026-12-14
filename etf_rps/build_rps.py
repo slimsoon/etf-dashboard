@@ -2277,7 +2277,10 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   });
   // 区间末持有 = 已卖出但卖在区间末之后的历史轮次，或 仍持有中的 holding（区间末 pos 命中）
   const futureSellT=periodTrades.find(t=>t.viewHolding);
-  const holdingAtEnd=(RD.holding&&RD.holding.status==='持有中'&&endPos&&endPos===RD.holding.code&&RD.holding.buy<=endD)?RD.holding:null;
+  // 【2026-12-14 修复】持有卡判定必须用明细版本(RD)自己曲线的末日pos,不能用基准版curve的endPos。
+  // 否则切到连续2日版时: 基准版末日pos=515650, 但连续2日版持仓=512690, 两者不等→持有卡被吞,明明买了512690却看不到。
+  const endPosRD=detailCurve.length?detailCurve[detailCurve.length-1].pos:(RD.curve&&RD.curve.length?RD.curve[RD.curve.length-1].pos:endPos);
+  const holdingAtEnd=(RD.holding&&RD.holding.status==='持有中'&&endPosRD&&endPosRD===RD.holding.code&&RD.holding.buy<=endD)?RD.holding:null;
   // 曲线区统计固定基准版(R0)，不随明细版本切换跳动；明细卡片单独用 RD
   const statTrades=(R.trades||[]).filter(t=>(t.end&&t.end>=startD&&t.end<=endD)||heldAtEnd(t));
   const closed=statTrades.filter(t=>t.ret!=null);
