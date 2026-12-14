@@ -1518,54 +1518,24 @@ tr:hover td{background:#fafafa}
 <div class="panel" id="sec-map"><h2>主题地图 · 前40</h2><div id="map"></div></div>
 <div class="panel" id="sec-archive"><h2>历史日报归档</h2><div class="arch-date" id="archDates"></div><div class="scroll"><table id="archTable"></table></div><div class="note" id="archNote"></div></div>
 <div class="panel use-card" id="sec-usage">
-<h2>策略适用性说明卡 · 什么行情用哪档 <span style="font-size:11px;color:var(--muted);font-weight:400">113池 / 无费逐日复利同源回测 · 隔离研究结论，非实盘承诺 · 点开看数据</span></h2>
-<div class="note" style="font-size:11px;margin-bottom:8px">下表结论已用 <b>premium ON / OFF 两种口径双跑验证</b>，核心排名（高开+拦截&gt;基准、震荡市只有动量高开正收益、暴跌段 RPS 高开最强）均不变；看板收益曲线一律显示 premium OFF 裸口径，实盘信号另留溢价闸门。末列 <b>RPS 基准+拦截+连续2日</b> 为新增增强档（隔离研究，与 RPS 基准列<b>同源同口径、逐年0差异复刻</b>）：在基准+拦截之上叠加"趋势分全池排名连续2日跌出前3 → 收盘卖出并当日换入可下单第一"，<b>拦截（前10日涨幅&gt;15%信号作废）全程开启</b>，全样本 +1900.1%，未纳入看板主策略。</div>
-<div class="use-takeaway">
-<b>一句话结论</b>：<span class="pick">牛市</span>→RPS 基准+拦截（中位 +82.4%，碾压动量两版）｜<span class="pick">震荡市</span>→动量高开+拦截（四档唯一正收益、两年全胜；RPS 两版都亏）｜<span class="pick">熊市</span>→RPS 两版（2018/2026 大赚）。<b>防极端大跌</b>用 RPS 高开+拦截（创业板 −47.4% 那段唯一正收益 +8.65%）；<b>抓极端反弹</b>用动量高开+拦截（上涨段胜率 100%）。分水岭在"策略之间"而非"版本之间"，最稳做法与现役配置一致：<b>RPS 主用基准+拦截、动量主用高开+拦截</b>，不建议按市态频繁切换。动量基准版已降为对照参照，看板动量页主展示高开+拦截版。<br><span class="pick">追求全周期收益→RPS 基准+拦截+连续2日</span>（趋势分排名连续2日跌出前3→换可下单第一）：全样本 +1900.1%、牛/熊/震荡三态中位全正（震荡由 −12.5% 转 +5.5%），极端上涨胜率 100%/均值 +52.6% 五档最高；<b>代价是牛市少赚、急跌段更差（暴跌指定段 −22.4% 五档最差）、换手更高</b>——稳中选进攻的增强档，未纳入看板主策略，详见下方两表末列。
-</div>
-<details class="use-detail"><summary>① 分市态适用（牛 / 熊 / 震荡）· 三态中位数年收益表与结论</summary>
+<h2>策略适用性速查表 <span style="font-size:11px;color:var(--muted);font-weight:400">点击展开 · 113池 / 无费逐日复利 / premium OFF 曲线 · 隔离研究结论，非实盘承诺</span></h2>
+<div class="note" style="font-size:11px;margin-bottom:8px">按面板上的名字整理；表格默认收起，点击下方标题展开。买点仍以策略页收盘信号为准。</div>
+<details class="use-detail"><summary>点击展开：牛 / 熊 / 震荡 / 极端上涨 / 极端下跌 · 各适合看哪档（可多选）</summary>
 <div class="use-body">
-<p>尺子＝沪深300年度涨跌（牛 &gt;+15% / 熊 &lt;−10% / 其余震荡）：牛 3 年（19/20/25）、熊 4 年（18/22/23/26）、震荡 2 年（21/24）。下表为<b>中位数年收益</b>（括注算术均值，%）。</p>
-<table><thead><tr><th>市况</th><th>动量基准(参照)</th><th>动量高开+拦截</th><th>RPS 基准+拦截</th><th>RPS 高开+拦截</th><th>RPS 基准+拦截+连续2日</th></tr></thead><tbody>
-<tr><td><span class="use-tab">牛 3年</span></td><td>+23.3（+44.6）</td><td>+27.0（+67.5）</td><td class="up">+82.4（+84.2）</td><td>+61.2（+56.6）</td><td>+72.1（+87.2）</td></tr>
-<tr><td><span class="use-tab bear">熊 4年</span></td><td>+2.6（+4.3）</td><td>+6.4（+11.1）</td><td>+15.9（+46.8）</td><td class="up">+16.2（+76.8）</td><td class="up">+17.1（+49.9）</td></tr>
-<tr><td><span class="use-tab shock">震荡 2年</span></td><td>−0.8（−0.8）</td><td class="up">+37.4（+37.4，两年全胜）</td><td class="down">−12.5（−12.5）</td><td class="down">−10.1（−10.1）</td><td class="up">+5.5（+5.5，由亏转盈）</td></tr>
-<tr><td><b>全样本累计</b></td><td class="down">+206.7（垫底）</td><td>+923.7</td><td>+1287.8</td><td>+1225.8</td><td class="up">+1900.1</td></tr>
+<table><thead><tr><th>市况</th><th>适合看 / 主用（面板名字）</th><th>次选 / 仅观察</th><th>关键数据（中位数或胜率 / 均值，%）</th><th>备注</th></tr></thead><tbody>
+<tr><td><span class="use-tab">牛市</span></td><td><b>RPS「基准+拦截版」</b></td><td>RPS「高开+拦截版（防追高）」；动量「高开+拦截版（现役）」仅观察</td><td>RPS基准 <span class="up">+82.4</span>；RPS高开 +61.2；动量高开 +27.0；动量「基准版（对照）」 +23.3</td><td>牛市高开会误杀强势启动，RPS基准版反而更强；动量两版只是能跟涨、不是最优</td></tr>
+<tr><td><span class="use-tab bear">熊市</span></td><td><b>RPS「高开+拦截版（防追高）」</b>、<b>RPS「基准+拦截版」</b></td><td>动量「高开+拦截版（现役）」偏弱，仅个别结构市观察</td><td>RPS高开 <span class="up">+16.2</span>；RPS基准 +15.9；动量高开 +6.4；动量对照 +2.6</td><td>熊市 RPS 两版明显强于动量；高开版略偏防御</td></tr>
+<tr><td><span class="use-tab shock">震荡市</span></td><td><b>动量「高开+拦截版（现役）」</b></td><td>动量「基准版（对照）」仅看对照；RPS 两版不建议主用</td><td>动量高开 <span class="up">+37.4</span>（两年全胜 +42.6 / +32.1）；RPS基准 <span class="down">−12.5</span>；RPS高开 <span class="down">−10.1</span>；动量对照 −0.8</td><td>四档里唯一稳定正收益的市况；震荡市不要把 RPS 两版当主策略</td></tr>
+<tr><td>极端上涨</td><td><b>动量「高开+拦截版（现役）」</b></td><td>RPS「基准+拦截版」、RPS「高开+拦截版（防追高）」可看均值但胜率偏低</td><td>动量高开 <span class="up">100% / +42.2</span>；动量对照 94.1% / +37.6；RPS两版 76.5% / +45.8、+44.8</td><td>V型暴力反弹里动量吃到、RPS会踏空；RPS均值被 2025-11～2026-05 单段 +221% 撑高，看胜率更靠谱</td></tr>
+<tr><td>极端下跌</td><td><b>RPS「高开+拦截版（防追高）」</b></td><td>RPS「基准+拦截版」次选；动量「高开+拦截版（现役）」仅观察</td><td>RPS高开 <span class="up">42.9% / +4.47 / 最差 −13.7</span>；RPS基准 42.9% / +0.82 / −20.5；动量高开 14.3% / −6.05 / −21.2；动量对照 7.1% / −6.98 / −21.2</td><td>防极端大跌首选；2026-06-26～11-26 创业板 −47.4% 那段只有 RPS 高开版 <span class="up">+8.65%</span></td></tr>
 </tbody></table>
-<ol>
-<li><b>牛市→RPS 基准+拦截</b>：中位 +82.4% 碾压动量两版（20–27%）；牛市高开会误杀强势启动，剔 2025 后牛市中位基准 +62.9% &gt; 高开 +54.4%。</li>
-<li><b>震荡→动量高开+拦截</b>：四档唯一正收益、两年全胜（+42.6/+32.1）；RPS 两版整体失效别用。</li>
-<li><b>熊市→RPS 两版</b>：2018/2026 大赚，两版差别很小，动量偏弱。</li>
-<li><b>全行情增强→RPS 基准+拦截+连续2日</b>（趋势分全池排名连续2日跌出前3→收盘卖出并当日换可下单第一）：三态中位数全为正，牛 +72.1 / 熊 <b>+17.1（四档最高）</b>/ 震荡 <b>+5.5（唯一由亏转盈）</b>，全样本累计 +1900.1% 为四档最高。代价是牛市比基准少赚约 10pct（2025 提前换仓），换手明显更高；<b>看重全周期收益与震荡/熊市修复、且能承受更高换手的，可选此档</b>。</li>
-<li><b>版本本质</b>：高开+拦截＝"防御 + 震荡增强"，震荡必配、熊市略优、牛市略吃亏，并非只适合熊市；动量基准版仅作对照参照、非实盘档位；动量实盘只看高开+拦截版。</li>
-</ol>
-<div class="warn">局限：牛仅 3 年、震荡仅 2 年；2026 标"熊"但 RPS 赚 170%~293%（结构性行情，指数熊≠个股熊）。宽基年度涨跌刻画轮动策略有局限，以上为方向性结论、非铁律。</div>
-</div></details>
-<details class="use-detail"><summary>② 极端涨跌区间（20/60/120 日滚动窗口，45 段）· 暴跌段表现与统计</summary>
-<div class="use-body">
-<p>2015 起 2902 交易日、与分市态同源。尺子＝创业板ETF(159915) 与 沪深300ETF(510300)；剔除 2015 年（动量引擎预热期空仓、非主动避险）。</p>
-<p><b>点名暴跌段 2026-06-26～11-26</b>（创业板 −47.4%）：</p>
-<table><thead><tr><th>策略</th><th>区间收益</th><th>区间回撤</th><th>超额</th></tr></thead><tbody>
-<tr><td>动量基准(参照)</td><td class="down">−21.31%</td><td class="down">−34.54%</td><td>+26.1pp</td></tr>
-<tr><td>动量高开+拦截</td><td class="down">−19.96%</td><td class="down">−33.41%</td><td>+27.4pp</td></tr>
-<tr><td>RPS 基准+拦截</td><td class="down">−15.49%</td><td class="down">−34.71%</td><td>+31.9pp</td></tr>
-<tr><td><b>RPS 高开+拦截</b></td><td class="up">+8.65%</td><td class="down">−18.97%</td><td>+56.1pp</td></tr>
-<tr><td>RPS 基准+拦截+连续2日</td><td class="down">−22.41%</td><td class="down">−36.50%</td><td>+25.0pp</td></tr>
-</tbody></table>
-<p>指数 −47.4% 暴跌里，<b>只有 RPS 高开+拦截正收益</b>，回撤只有其他档一半；<b>基准+拦截+连续2日档反而最差（−22.41%）</b>——平滑换仓在快速杀跌段会被反复打脸，急跌行情务必配高开过滤。</p>
-<p><b>历史极端区间统计</b>（剔 2015；下跌 14 段 / 上涨 17 段）：</p>
-<table><thead><tr><th>场景</th><th>动量基准(参照)</th><th>动量高开+拦截</th><th>RPS 基准+拦截</th><th>RPS 高开+拦截</th><th>RPS 基准+拦截+连续2日</th></tr></thead><tbody>
-<tr><td>极端下跌 胜率/均值/最差</td><td>7.1% / −6.98% / −21.2%</td><td>14.3% / −6.05% / −21.2%</td><td>42.9% / +0.82% / −20.5%</td><td class="up">42.9% / +4.47% / −13.7%</td><td class="down">35.7% / −1.29% / −20.5%</td></tr>
-<tr><td>极端上涨 胜率/均值</td><td>94.1% / +37.6%</td><td class="up">100% / +42.2%</td><td>76.5% / +45.8%</td><td>76.5% / +44.8%</td><td class="up">100% / +52.6%</td></tr>
-</tbody></table>
-<ol>
-<li><b>防极端大跌→RPS 高开+拦截</b>：跌市均值 +4.47%、最差仅 −13.7%、回撤最浅；高开拦截对 RPS 在跌市明确加分（+0.82%→+4.47%）。</li>
-<li><b>抓极端反弹→动量高开+拦截 / RPS 基准+拦截+连续2日</b>：动量上涨段胜率 100%、均值 +42.2%；RPS 连续2日上涨段同样 100% 胜率、均值 <b>+52.6%（五档最高）</b>，V 型反弹里追强势换仓吃得最足。</li>
-<li><b>基准+拦截+连续2日档不抗急跌</b>：暴跌指定段 −22.41%（五档最差）、极端下跌均值 −1.29%/胜率 35.7%（不如基准与高开版）；它的强项在上涨段与震荡修复，<b>防大跌仍要选高开+拦截</b>。</li>
-<li><b>动量基准版仅作对照参照</b>：跌市 −6.98%/胜率 7%，涨市均值不如高开拦截——非实盘档位，与分市态结论一致。</li>
-<li>高开+拦截在两种极端场景都 ≥ 对应基准，印证防追高是全天候增强，不是只在熊市有用。</li>
-</ol>
-<div class="warn">局限：RPS 上涨均值被 2025-11～2026-05 单段 +221% 撑高（结构性行情），"抓反弹看动量"应看胜率而非均值；2015 年动量空仓是预热期非主动避险，统计已剔除。基准+拦截+连续2日档为隔离研究结论，未上看板主策略，换手显著高于其他档，实盘需另计冲击成本。</div>
+<p><b>补充 5 点</b>：<br>
+① 名字统一：动量档叫「高开+拦截版（现役）」/「基准版（对照）」；RPS 档叫「基准+拦截版」/「高开+拦截版（防追高）」（实时判定区标“现役高开+拦截版”）；RPS「基准+拦截+连续2日版」为隔离研究档，不在本表主用。<br>
+② q2 位置：连续2日版换手更高、不是三态主表里的现役档，当前不改现役配置，仅作研究参考。<br>
+③ 共振（RPS截面信号 ∩ 动量BUY）作为置信度加分项，不与三档并列、不改变市态选档结论。<br>
+④ 判断尺：牛/熊/震荡按沪深300年度涨跌（牛 &gt;+15%、熊 &lt;−10%、其余震荡）；极端按 20/60/120 日滚动窗口。结论是方向性参考，不建议按市态频繁切换版本。<br>
+⑤ 口径边界：表格收益为 premium OFF / 无费 / 收盘成交；实盘信号仍有 溢价≤5%、高开&gt;1%放弃、run10&gt;15%拦截。样本有限（牛3年、震荡2年、极端上涨17段、极端下跌14段），2026“指数熊≠个股熊”。</p>
+<div class="warn">局限：以上为隔离回测研究结论，非实盘收益承诺；样本有限且存在幸存者偏差，宽基年度涨跌刻画轮动策略本身有局限，切勿按单一指标机械切换。</div>
 </div></details>
 </div>
 
@@ -1757,7 +1727,7 @@ async function refreshLive(){
   const nav=document.getElementById('sidenav'),btn=document.getElementById('snBtn'),list=document.getElementById('snList');
   if(!nav||!btn||!list)return;
   const GROUPS={
-    daily:[['sec-hero','顶部总览'],['sec-decision','今日主线速览'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档'],['sec-usage','策略适用性说明卡']],
+    daily:[['sec-hero','顶部总览'],['sec-decision','今日主线速览'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档'],['sec-usage','策略适用性速查表']],
     strategy:[['sec-strategy-live','买卖信号实时判定'],['sec-buy','买入信号'],['sec-replay','RPS轮动回测'],['sec-sigarch','买入信号归档']],
     momentum:[['sec-mom-live','买卖信号实时判定'],['sec-mom-perf','回测绩效总览'],['sec-mom-curves','净值曲线'],['sec-mom-trades','交易明细'],['sec-mom-ranking','每日排名快照']]
   };
