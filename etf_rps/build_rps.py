@@ -684,6 +684,8 @@ def main():
                 px = snaps[si].get('px', {}).get(code)
                 if not px or not nav or nav <= 0: return None
                 return round((px / nav - 1) * 100, 2)
+            # 按日期归档: 每天列出全部合格信号(RPS20>95/RPS60>80/连续≥3日前5/溢价≤5%),
+            # 按趋势分倒序; 前10日涨幅>15%的标 blocked(追高作废); 当天无合格则 signals=[]。
             _sigarc = []
             _sn = len(snaps)
             for si in range(max(0, _sn - 30), _sn):
@@ -699,15 +701,12 @@ def main():
                     if s5 < 3: continue
                     qual.append((trend_by_day[si].get(c, 0), c, s5, rv))
                 qual.sort(key=lambda x: (-x[0], x[1]))
-                filtered = []; picked = None
+                signals = []; premium_dropped = 0
                 for t, c, s5, rv in qual:
                     pp = _prem_at(c, si, d)
                     if pp is not None and pp > 5.0:
-                        filtered.append({'code': c, 'name': names.get(c, c), 'premium': pp})
-                        continue
-                    picked = (t, c, s5, rv, pp); break
-                if picked:
-                    t, c, s5, rv, pp = picked
+                        premium_dropped += 1
+                        continue  # 溢价>5% 剔除, 不进归档
                     runup = None
                     if si >= 10:
                         p1 = snaps[si].get('px', {}).get(c)
@@ -715,19 +714,15 @@ def main():
                         if p1 and p0 and p0 > 0:
                             runup = round((p1 / p0 - 1) * 100, 2)
                     blocked = bool(runup is not None and runup > _RUN10_LIMIT)
-                    _sigarc.append({
-                        'date': d, 'code': c, 'name': names.get(c, c),
+                    signals.append({
+                        'code': c, 'name': names.get(c, c),
                         'theme': classify_theme(names.get(c, c)),
                         'trend': t, 'r20': round(rv.get('20', 0), 1),
                         'r60': round(rv.get('60', 0), 1), 'streak5': s5,
-                        'premium': pp, 'runup10': runup, 'blocked': blocked,
-                        'qualified': len(qual), 'filtered': filtered})
-                else:
-                    _sigarc.append({
-                        'date': d, 'code': None, 'name': '无合格信号', 'theme': '—',
-                        'trend': None, 'r20': None, 'r60': None, 'streak5': 0,
-                        'premium': None, 'runup10': None, 'blocked': False,
-                        'qualified': 0, 'filtered': filtered})
+                        'runup10': runup, 'blocked': blocked})
+                _sigarc.append({
+                    'date': d, 'signals': signals,
+                    'qualified': len(qual), 'premiumDropped': premium_dropped})
             payload['signalArchive'] = list(reversed(_sigarc))  # 最新在前
             payload['signalArchiveLimit'] = _RUN10_LIMIT
             # 强度榜专用: 全池全周期RPS历史(供前端按选中周期算强势天数/排名升降/共振)。
@@ -1511,7 +1506,7 @@ tr:hover td{background:#fafafa}
 • <b>短线异动预警</b>：潜伏＝RPS5≥85 且 RPS10≥70 但 RPS20&lt;60（早于趋势形成、中期未转强），按 RPS5 降序；确认＝RPS3≥90、RPS5≥85、RPS10≥80 <b>且 RPS20≥80</b>（多周期共振且中期已转强），按 RPS3 降序。两池互斥、均为观察名单<b>非买入信号</b>，且无趋势分评分（趋势分吃 R20，不适合作短周期观察排序）。5日/10日＝实际涨幅，下方进度条＝RPS5 强度（满格 100）。<br>
 • <b>主题地图</b>：统计 RPS20 前 40 只 ETF 的主题分布；「N只」为主题内数量，「RPS均」为主题内 RPS20 均值，红色标签表示均值≥90。<br>
 • <b>历史日报归档</b>：每日<b>全池按趋势分取前十</b>的快照（与候选榜/买入信号同口径，不再只看 RPS20 前十，趋势分高但 RPS20 略低的标的也会收录，行号可直接与候选榜"昨N"对照），按趋势分（RPS20×连续强势天数 + RPS20×连续前10天数×0.5）倒序，并附 10/20 日涨幅%，可点击日期回看，用来观察主线是否持续。<br>
-• <b>买入信号归档</b>：近 30 个交易日每日<b>该买谁</b>的回溯（实盘口径），＝当日完整买入条件（RPS20&gt;95、RPS60&gt;80、连续≥3日进前5）筛出的合格候选里趋势分第一；溢价&gt;5% 剔除顺延前一名、前10日涨幅&gt;15% 则当日作废不顺延。附趋势分/RPS20/RPS60/进前5天数/前10日涨幅与状态，方便查历史信号为何有效或被废。只记 30 天、只记截面信号（不叠加持仓状态）。<b>溢价列已移除</b>（净值滞后、历史回溯不准），筛选时仍按溢价≤5% 剔除顺延。</p>
+• <b>买入信号归档</b>：近 30 个交易日每日<b>合格信号</b>的回溯（实盘口径，可点日期切换），＝当日完整买入条件（RPS20&gt;95、RPS60&gt;80、连续≥3日进前5、溢价≤5%）筛出的<b>全部合格候选按趋势分倒序列出</b>；前10日涨幅&gt;15% 的标「追高作废」，当天一个都没有则显示「无合格信号」。附趋势分/RPS20/RPS60/进前5天数/前10日涨幅与状态，方便查历史信号为何有效或被废。只记 30 天、只记截面信号（不叠加持仓状态）。<b>溢价列已移除</b>（净值滞后、历史回溯不准），筛选时仍按溢价≤5% 剔除。</p>
 <p><b>使用顺序</b>：先在强度榜 / 预警里找方向和强势天数 → 再到「RPS轮动」看有没有待买信号 → 由买入信号和卖出条件决定实际操作。</p>
 </div></details>
 </div>
@@ -1557,7 +1552,7 @@ tr:hover td{background:#fafafa}
 <div class="panel" id="sec-buy"><h2>买入信号 <span id="buySigStamp" style="font-size:11px;font-weight:400"></span></h2><div id="buySignal"></div></div>
 <div class="panel" id="sec-replay"><h2>RPS轮动回测 <span id="replayMeta" style="font-size:11px;color:var(--muted);font-weight:400">趋势分选股 · 回撤6%/破MA20卖出</span></h2>
 <div class="replay-tabs" id="replayTabs"></div><div class="range-tabs" id="rangeTabs"></div><div class="bench-sel" id="replayBench"></div><div id="replay"></div></div>
-<div class="panel" id="sec-sigarch"><h2>买入信号归档 <span style="font-size:11px;color:var(--muted);font-weight:400">近30个交易日 · 实盘口径（完整买入条件 + 溢价顺延 + 前10日涨幅拦截）· 只记30天</span></h2><div class="scroll"><table id="sigArchTable"></table></div><div class="note" id="sigArchNote"></div></div>
+<div class="panel" id="sec-sigarch"><h2>买入信号归档 <span style="font-size:11px;color:var(--muted);font-weight:400">近30个交易日 · 实盘口径（完整买入条件 + 溢价≤5%过滤 + 前10日涨幅拦截）· 按日期切换</span></h2><div class="tabs" id="sigArchDates"></div><div class="scroll"><table id="sigArchTable"></table></div><div class="note" id="sigArchNote"></div></div>
 </div>
 <div class="tabpane" id="pane-momentum"><div class="panel" id="sec-mom-live"><h2>买卖信号实时判定 <span style="font-size:11px;color:var(--muted);font-weight:400">仅预判 · 买入T日收盘确认/T+1开盘成交 · 卖出触发当日收盘成交 · 盘中未收盘会变动</span></h2>
 <div id="momLive"></div></div>
@@ -2430,34 +2425,46 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   render();
 })();
 
-// ===== 买入信号归档（近30交易日, 实盘口径）=====
+// ===== 买入信号归档（近30交易日, 实盘口径, 按日期切换）=====
 (function(){
-  const tbl=document.getElementById('sigArchTable');
-  if(!tbl)return;
+  const tbl=document.getElementById('sigArchTable'), elDates=document.getElementById('sigArchDates');
+  if(!tbl||!elDates)return;
   const S=D.signalArchive||[];
-  if(!S.length){tbl.innerHTML='<tbody><tr><td style="color:var(--muted)">暂无买入信号归档</td></tr></tbody>';return;}
+  if(!S.length){elDates.innerHTML='';tbl.innerHTML='<tbody><tr><td style="color:var(--muted)">暂无买入信号归档</td></tr></tbody>';return;}
   const lim=D.signalArchiveLimit||15;
   const pct=(v)=>v==null?'—':`<span class="${v>0?'up':v<0?'down':''}">${v>0?'+':''}${Number(v).toFixed(2)}</span>`;
-  tbl.innerHTML='<thead><tr><th>信号日</th><th>代码</th><th>名称</th><th>主题</th>'+
-    '<th title="RPS20×连续强势天数+RPS20×连续前10天数×0.5，合格候选里最高">趋势分 ⓘ</th>'+
-    '<th>RPS20</th><th>RPS60</th><th title="连续多少个交易日进 RPS20 前5（需≥3）">进前5 ⓘ</th>'+
-    `<th title="信号日收盘÷10交易日前收盘−1；>${lim}%信号作废、不顺延">前10日涨幅% ⓘ</th>`+
-    '<th>状态</th></tr></thead><tbody>'+
-    S.map(x=>{
-      const st=x.blocked
-        ?`<span class="sig sig-回避" title="前10日涨幅 ${fmt2(x.runup10)}% > ${lim}%，信号当日作废、保持空仓、不顺延">追高作废</span>`
-        :(x.code?`<span class="sig sig-建仓" title="RPS20>95、RPS60>80、连续≥3日进前5、溢价≤5%、前10日涨幅≤${lim}%，T+1开盘执行">有效信号</span>`
-                 :`<span class="sig" title="当日无标的同时满足完整买入条件">无信号</span>`);
-      return `<tr><td>${x.date}</td><td class="code">${x.code||'—'}</td><td>${x.name}</td><td>${x.theme}</td>`+
-        `<td class="up">${x.trend==null?'—':fmt2(x.trend)}</td><td>${x.r20==null?'—':fmt(x.r20)}</td><td>${x.r60==null?'—':fmt(x.r60)}</td>`+
-        `<td>${x.code?x.streak5+'天':'—'}</td><td>${pct(x.runup10)}</td><td>${st}</td></tr>`;
-    }).join('')+'</tbody>';
-  const nValid=S.filter(x=>x.code&&!x.blocked).length;
-  const nBlock=S.filter(x=>x.blocked).length;
-  document.getElementById('sigArchNote').innerHTML=
-    `近 ${S.length} 个交易日：有效信号 <b>${nValid}</b> 天 · 追高作废 <b>${nBlock}</b> 天 · 无信号 <b>${S.length-nValid-nBlock}</b> 天。`+
-    `信号＝当日完整买入条件筛出的合格候选里趋势分第一（RPS20&gt;95、RPS60&gt;80、连续≥3日进前5）；溢价&gt;5% 剔除顺延前一名，前10日涨幅&gt;${lim}% 则当日作废、不顺延。`+
-    `仅记录截面信号，未叠加持仓状态（实盘持仓中不另起买点，须卖出后才切换）；此为展示层回溯，不改回测。溢价列已移除（单位净值滞后、历史回溯不准），但筛选时仍按溢价≤5% 剔除顺延。`;
+  let cur=0;
+  const renderArch=()=>{
+    Array.from(elDates.children).forEach((b,i)=>b.classList.toggle('on',i===cur));
+    const day=S[cur]||{}, sigs=(day.signals||[]).slice().sort((a,b)=>(b.trend||0)-(a.trend||0));
+    if(!sigs.length){
+      tbl.innerHTML='<thead><tr><th>信号日</th><th>名称</th><th>状态</th></tr></thead>'+
+        `<tbody><tr><td>${day.date||'—'}</td><td style="color:var(--muted)">无合格信号</td><td><span class="sig" title="当日无标的同时满足完整买入条件">无信号</span></td></tr></tbody>`;
+    }else{
+      tbl.innerHTML='<thead><tr><th>信号日</th><th>代码</th><th>名称</th><th>主题</th>'+
+        '<th title="RPS20×连续强势天数+RPS20×连续前10天数×0.5，当日全部合格信号按趋势分倒序">趋势分 ⓘ</th>'+
+        '<th>RPS20</th><th>RPS60</th><th title="连续多少个交易日进 RPS20 前5（需≥3）">进前5 ⓘ</th>'+
+        `<th title="信号日收盘÷10交易日前收盘−1；>${lim}%标注追高作废">前10日涨幅% ⓘ</th>`+
+        '<th>状态</th></tr></thead><tbody>'+
+        sigs.map(x=>{
+          const st=x.blocked
+            ?`<span class="sig sig-回避" title="前10日涨幅 ${fmt2(x.runup10)}% > ${lim}%，追高作废、不顺延">追高作废</span>`
+            :`<span class="sig sig-建仓" title="RPS20>95、RPS60>80、连续≥3日进前5、溢价≤5%、前10日涨幅≤${lim}%，T+1开盘执行">有效信号</span>`;
+          return `<tr><td>${day.date}</td><td class="code">${x.code}</td><td>${x.name}</td><td>${x.theme}</td>`+
+            `<td class="up">${x.trend==null?'—':fmt2(x.trend)}</td><td>${x.r20==null?'—':fmt(x.r20)}</td><td>${x.r60==null?'—':fmt(x.r60)}</td>`+
+            `<td>${x.streak5}天</td><td>${pct(x.runup10)}</td><td>${st}</td></tr>`;
+        }).join('')+'</tbody>';
+    }
+    const nValid=sigs.filter(x=>!x.blocked).length, nBlock=sigs.length-nValid;
+    const totalSig=S.reduce((a,x)=>a+(x.signals||[]).length,0);
+    document.getElementById('sigArchNote').innerHTML=
+      `${day.date||'—'} · 合格候选 ${day.qualified||0} 只，溢价&gt;5% 剔除 ${day.premiumDropped||0} 只，列出 <b>${sigs.length}</b> 只（有效 ${nValid} · 追高作废 ${nBlock}）。`+
+      `近 ${S.length} 个交易日共 ${totalSig} 条信号，点上方日期切换；当天无合格信号则显示「无合格信号」。`+
+      `合格＝RPS20&gt;95、RPS60&gt;80、连续≥3日进前5、溢价≤5%；当天全部合格候选按趋势分倒序列出，前10日涨幅&gt;${lim}% 标「追高作废」（不再只取趋势分第一、不再顺延）。`+
+      `仅记录截面信号，未叠加持仓状态（实盘持仓中不另起买点，须卖出后才切换）；此为展示层回溯，不改回测。溢价列已移除（单位净值滞后、历史回溯不准），但筛选时仍按溢价≤5% 剔除。`;
+  };
+  S.slice(0,30).forEach((x,i)=>{const b=document.createElement('button');b.textContent=(x.date||'').slice(5);b.title=x.date;b.onclick=()=>{cur=i;renderArch();};elDates.appendChild(b);});
+  renderArch();
 })();
 
 // ===== 买卖信号实时判定（仅展示层预判，不改执行口径、不动回测）=====
