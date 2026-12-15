@@ -237,27 +237,85 @@ def calc_rps(klines, codes):
             rps[c][p] = round(100.0 * (n - 1 - i) / max(n - 1, 1), 1)
     return rps, rets
 
+def build_dashboard_snapshots(klines, codes):
+    """看板专用逐日RPS截面(与实时区 rankings 完全同源)。
+    2026-12-15 修复: 历史日报归档原读 engine_v2 的 rps_history.json(208只长历史池/滞后),
+    实时区读 kline_cache(113只池/最新), 两者池子与日期不同 → 同一只票趋势分打架
+    (512690 归档缺位 vs 实时902.0)。现统一用 kline_cache + codes(113只)逐日切片重算,
+    与 calc_rps 同公式, 保证归档历史与实时区当日同口径。
+    返回正序(旧->新)列表: [{date, rps:{code:{str(p):rps}}, px:{code:close}, ma20, high, open}]。
+    rps 键为字符串, 与下游 .get('20') 用法一致。"""
+    from collections import Counter
+    cnt = Counter()
+    for c in codes:
+        for b in klines.get(c, []):
+            cnt[b['d']] += 1
+    dates = sorted(d for d, n in cnt.items() if n >= len(codes) * 0.6)
+    # code -> {date: bar}, 再按交易日轴对齐成序列(缺失为 None)
+    bars = {c: {b['d']: b for b in klines.get(c, [])} for c in codes}
+    close = {c: [bars[c].get(d, {}).get('c') for d in dates] for c in codes}
+    snaps = []
+    for di, d in enumerate(dates):
+        rets = {c: {} for c in codes}
+        for c in codes:
+            cur = close[c][di]
+            if cur is None:
+                continue
+            for p in PERIODS:
+                if di - p >= 0 and close[c][di - p]:
+                    rets[c][p] = (cur / close[c][di - p] - 1) * 100
+        rps = {c: {} for c in codes}
+        for p in PERIODS:
+            valid = [(c, rets[c][p]) for c in codes if p in rets[c]]
+            valid.sort(key=lambda x: x[1], reverse=True)
+            n = len(valid)
+            for i, (c, _) in enumerate(valid):
+                rps[c][str(p)] = round(100.0 * (n - 1 - i) / max(n - 1, 1), 1)
+        px = {c: close[c][di] for c in codes if close[c][di] is not None}
+        ma20 = {}
+        for c in codes:
+            if di >= 19:
+                window = close[c][di - 19:di + 1]
+                if all(x is not None for x in window):
+                    ma20[c] = sum(window) / 20
+        snaps.append({'date': d, 'rps': rps, 'px': px, 'ma20': ma20,
+                      'high': {c: bars[c].get(d, {}).get('h', px.get(c, 0)) for c in codes if c in px},
+                      'open': {c: bars[c].get(d, {}).get('o', px.get(c, 0)) for c in codes if c in px}})
+    return snaps
+
 def load_history():
     if os.path.exists(HISTORY_JSON):
         try: return json.load(open(HISTORY_JSON, encoding='utf-8'))
         except Exception: pass
     return []
 
-def build_snapshots(history, rps, date):
-    """历史快照: 优先用 rps_history.json 的400日截面回填(统一口径),
-    再叠加当日看板截面, 供 streak / 排名变动跨日回溯。"""
+def build_snapshots(history, rps, date, dashboard_snaps=None):
+    """历史快照: 用看板同源截面(dashboard_snaps, kline_cache+113池逐日算)回填,
+    再叠加当日看板截面, 供 streak / 排名变动跨日回溯。
+    2026-12-15: 原读 rps_history.json(旧池/滞后)改为同源, 避免实时区与归档口径打架。"""
     valid = sorted(rps.items(), key=lambda kv: kv[1].get(20, 0), reverse=True)
     cur_snap = {c: {'r20': v.get(20, 0), 'rank': i + 1}
                 for i, (c, v) in enumerate(valid)}
 
-    # 从 rps_history.json 回填历史(与回测同源, 400交易日)
     rebuilt = []
-    if os.path.exists(RPS_HIST_JSON):
+    # 优先用看板同源截面回填(d < 当日), 与归档完全同口径
+    if dashboard_snaps:
+        for day in dashboard_snaps:
+            d = day.get('date')
+            if not d or d >= date:   # 当日及以后用看板截面
+                continue
+            rv = day.get('rps', {})
+            order = sorted(rv.items(), key=lambda kv: kv[1].get('20', 0), reverse=True)
+            snap = {c: {'r20': v.get('20', 0), 'rank': i + 1}
+                    for i, (c, v) in enumerate(order)}
+            rebuilt.append({'date': d, 'snap': snap})
+    # 退回 rps_history.json(兼容旧调用/无同源截面时)
+    if not rebuilt and os.path.exists(RPS_HIST_JSON):
         try:
             daily = json.load(open(RPS_HIST_JSON, encoding='utf-8'))
             for day in daily:
                 d = day.get('date')
-                if not d or d >= date:   # 当日及以后用看板截面
+                if not d or d >= date:
                     continue
                 rv = day.get('rps', {})
                 order = sorted(rv.items(), key=lambda kv: kv[1].get('20', 0), reverse=True)
@@ -266,7 +324,6 @@ def build_snapshots(history, rps, date):
                 rebuilt.append({'date': d, 'snap': snap})
         except Exception as e:
             print(f'[warn] rps_history 回填失败: {e}')
-
     # 若回填失败, 退回旧 history.json 的手工累积快照
     if not rebuilt:
         rebuilt = [h for h in history if h.get('date') != date]
@@ -326,7 +383,10 @@ def main():
     _lasts = [v[-1]['d'] for v in klines.values() if v]
     date = Counter(_lasts).most_common(1)[0][0] if _lasts else datetime.now(BJ_TZ).strftime('%Y-%m-%d')
     history = load_history()
-    history = build_snapshots(history, rps, date)
+    # 看板同源逐日截面(kline_cache+113池逐日切片): 归档/强度榜/实时streak 共用这一份,
+    # 杜绝 rps_history.json(旧池/滞后)与实时区口径打架。生成一次, 下游复用。
+    dashboard_snaps = build_dashboard_snapshots(klines, codes)
+    history = build_snapshots(history, rps, date, dashboard_snaps)
 
     rows = []
     for c in codes:
@@ -603,9 +663,12 @@ def main():
         try: payload['rotationLiveSignals'] = json.load(open(rotation_live_path, encoding='utf-8'))
         except Exception as e: print(f'[rotation_live] 读取失败: {e}')
     # 「持仓组合回测」「信号胜率统计」两个模块已移除，不再读取对应缓存
-    if os.path.exists(rps_hist_path):
+    if dashboard_snaps:
         try:
-            snaps = json.load(open(rps_hist_path, encoding='utf-8'))
+            # 2026-12-15 统一数据源: 归档改用看板同源截面(与实时区 rankings 同池/同K线/同公式),
+            # 原 rps_history.json 为旧池(208只长历史)且滞后, 导致同票趋势分与实时区打架
+            # (512690 归档缺位 vs 实时902.0)。dashboard_snaps 由 build_dashboard_snapshots 生成。
+            snaps = dashboard_snaps
             # 归档: 每个交易日按【趋势分】取全池前10 + 日期, 供历史日报归档回看
             # 2026-12-13: 每行补 trend(趋势分, 全看板统一为策略口径=候选榜/买入信号口径) / ret10 / ret20(收盘价涨幅)
             # 2026-12-13: 取数从"RPS20前10"改为"全池趋势分前10", 与候选榜/买入信号完全同口径;
@@ -621,18 +684,25 @@ def main():
             trend_by_day = []
 
             def _arch_streaks(si, code):
-                """截至第si个快照(含当日)的连续强势(rps20>=90)/连续前10天数。"""
+                """截至第si个快照(含当日)的连续强势/连续前10天数。
+                2026-12-15 统一口径: 与实时区 calc_streaks 完全一致——
+                历史从 si-1 往前数, 当日(si)单独判断是否+1。原实现把当日算在
+                循环里, 导致当日 rank>10 时 t10 被多算/少算(如512690当日rank12)。"""
                 st = t10 = 0
-                for j in range(si, -1, -1):
+                for j in range(si - 1, -1, -1):
                     if snaps[j]['rps'].get(code, {}).get('20', 0) >= 90:
                         st += 1
                     else:
                         break
-                for j in range(si, -1, -1):
+                for j in range(si - 1, -1, -1):
                     if _day_rank[j].get(code, 999) <= 10:
                         t10 += 1
                     else:
                         break
+                if snaps[si]['rps'].get(code, {}).get('20', 0) >= 90:
+                    st += 1
+                if _day_rank[si].get(code, 999) <= 10:
+                    t10 += 1
                 return st, t10
 
             for si, s in enumerate(snaps):
@@ -670,6 +740,33 @@ def main():
                                       if datetime.strptime(a['date'], '%Y-%m-%d') >= _arc_cut]
             else:
                 payload['archive'] = []
+
+            # ===== 一致性守卫(2026-12-15) =====
+            # 归档最新日 与 实时区 rankings 必须同口径: 同代码 r20/streak/top10/trend 全等。
+            # 任一项不符立即抛错中止生成, 防止再次出现"归档与实时区打架"却静默上线。
+            _last_arc = payload['archive'][0] if payload['archive'] else None
+            _rank_map = {r['code']: r for r in payload['rankings']}
+            if _last_arc and _last_arc['date'] == date and _rank_map:
+                for ar in _last_arc['rows']:
+                    rk = _rank_map.get(ar['code'])
+                    if not rk:
+                        continue
+                    _a20 = ar['rps'].get('20', ar['rps'].get(20, 0))
+                    _r20 = rk['rps'].get(20, rk['rps'].get('20', 0))
+                    _checks = [
+                        ('r20', _a20, _r20),
+                        ('streak', ar.get('streak'), rk.get('streak')),
+                        ('top10d/streak', ar.get('top10d'), rk.get('top10Streak')),
+                        ('trend/trendScore', ar.get('trend'), rk.get('trendScore')),
+                    ]
+                    for _f, _av, _rv in _checks:
+                        if _av is None or _rv is None or abs(float(_av) - float(_rv)) > 0.05:
+                            raise AssertionError(
+                                f'[一致性守卫失败] 归档最新日 {date} 与实时区 rankings 不一致: '
+                                f'{ar["code"]}({ar["name"]}) {_f}: 归档={_av} 实时={_rv}。'
+                                f'已中止生成, 禁止带分歧上线。')
+                print(f'[一致性守卫] OK: 归档最新日 {date} 前10 与实时区 rankings 的 '
+                      f'r20/streak/top10/trend 全部一致')
 
             # ===== 买入信号归档(近30交易日, 与实盘 rotation_live_signal.py 同口径) =====
             # 每个交易日按完整买入条件(RPS20>95/RPS60>80/连续3日进前5)筛合格候选,
