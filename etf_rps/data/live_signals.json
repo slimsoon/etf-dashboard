@@ -1,6 +1,6 @@
 {
  "date": "2026-12-15",
- "generatedAt": "2026-12-15 22:05:24",
+ "generatedAt": "2026-12-16 00:33:52",
  "holding": {
   "code": "512690",
   "date": "2026-12-15",
@@ -12,7 +12,7 @@
  "buy": {
   "code": "512690",
   "name": "酒ETF鹏华",
-  "score": 95.79,
+  "score": 95.94,
   "rank": 1,
   "m1": 6.73,
   "sameAsHold": true,
@@ -24,7 +24,7 @@
    {
     "k": "评分≥75",
     "pass": true,
-    "cur": "95.8",
+    "cur": "95.9",
     "thr": "75"
    },
    {
@@ -123,9 +123,9 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "95.8",
+   "cur": "95.9",
    "thr": "65",
-   "distText": "还需跌 30.8 分到 65"
+   "distText": "还需跌 30.9 分到 65"
   },
   {
    "id": "风控6",
@@ -170,7 +170,7 @@
   "peakGainPct": 5.85,
   "curDdPct": -1.86,
   "rank": 1,
-  "score": 95.79
+  "score": 95.94
  },
  "anyTriggered": false
 }
