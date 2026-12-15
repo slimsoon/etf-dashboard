@@ -12,7 +12,7 @@
 算法口径(与 build_rps.py 2026-12-15 已上线版本完全一致):
 - 截面: kline_cache + codes(113只) 按交易日轴逐日切片, RPS 用收益率横截面分位
 - rps 键为字符串('20'/'60'...), 与下游 .get('20') 用法一致
-- 趋势分 = 连续强势天数 + 连续前10天数 × 0.5（2026-12-15 起去 RPS20 乘数）
+- 趋势分 = RPS20 × 连续强势天数 + RPS20 × 连续前10天数 × 0.5
 - 连续强势/前10: 历史从 si-1 往前数, 当日 si 单独判断是否+1
   (不是把当日算进循环; 当日掉出前10时不重置历史连续, 如512690当日rank12仍保留t10=6)
 """
@@ -103,6 +103,6 @@ def precompute_trend(snapshots):
                 st += 1
             if day_rank[i].get(c, 999) <= 10:
                 t10 += 1
-            td[c] = round(st + t10 * 0.5, 1)
+            td[c] = round(r20 * st + r20 * t10 * 0.5, 1)
         trend.append(td)
     return top5, top10, order_by_day, trend

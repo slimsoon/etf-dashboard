@@ -327,7 +327,7 @@ def load_snapshots():
 
 def precompute_trend(snapshots):
     """预计算每日 top5/top10 与趋势分（轮动回测与组合回测共用同一口径）
-    趋势分 = 连续(RPS20≥90)天数 + 连续前10天数×0.5（2026-12-15 起去 RPS20 乘数）"""
+    趋势分 = RPS20×连续(RPS20>=90)天数 + RPS20×连续前10天数×0.5"""
     top5, top10, order_by_day, trend = [], [], [], []
     for snap in snapshots:
         order = sorted(snap['rps'].items(), key=lambda kv: kv[1].get('20', 0), reverse=True)
@@ -350,7 +350,7 @@ def precompute_trend(snapshots):
                     t10 += 1
                 else:
                     break
-            td[c] = round(st + t10 * 0.5, 1)
+            td[c] = round(r20 * st + r20 * t10 * 0.5, 1)
         trend.append(td)
     return top5, top10, order_by_day, trend
 
@@ -380,7 +380,7 @@ def nav_premium(code, date, px):
 
 def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None, trend_data=None, run10_limit=0, rank_exit_need=0):
     """轮动策略: 买RPS20>95 & RPS60>80 & 连续3日进RPS20前5; 卖回撤6%或跌破MA20
-    候选排序=趋势分: 连续(RPS20>=90)天数 + 连续前10天数×0.5（2026-12-15 起去 RPS20 乘数）
+    候选排序=趋势分(原站口径): RPS20×连续(RPS20>=90)天数 + RPS20×连续前10天数×0.5
     gap_limit>0 时, 买入日高开超过前收盘 gap_limit% 则放弃信号(T+1防追高)
     run10_limit>0 时, T日选中候选前10日涨幅>run10_limit% 则整条信号作废(保持空仓、不顺延、不当日回买)
       —— 2026-12-12 用户拍板: 基准版/高开版两版都叠加此拦截(长历史多起点验证B节奏强正贡献)
@@ -694,7 +694,7 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
         'sellRule': ('回撤6%或跌破20日均线任一触发即退出；'
                      + (f'或趋势分全池排名连续{rank_exit_need}日跌出前3即卖出换可下单第一；' if rank_exit_need > 0 else '')
                      + '空仓期持币观望'),
-        'selectRule': '趋势分 = 连续(RPS20≥90)天数 + 连续前10天数×0.5（去RPS20乘数）',
+        'selectRule': '趋势分 = RPS20×连续(RPS20≥90)天数 + RPS20×连续前10天数×0.5',
         'gapLimit': gap_limit,
         'skippedGaps': list(reversed(skipped_gaps)),
         'premiumThreshold': PREMIUM_THRESHOLD,
