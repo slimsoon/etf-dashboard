@@ -823,6 +823,39 @@ def main():
                     'qualified': len(qual), 'premiumDropped': premium_dropped})
             payload['signalArchive'] = list(reversed(_sigarc))  # 最新在前
             payload['signalArchiveLimit'] = _RUN10_LIMIT
+
+            # ===== 一致性守卫2(2026-12-15 彻底派) =====
+            # 实盘信号判定卡(rotationLiveSignals, 已改用 unified_snaps 同源截面) 与
+            # 买入信号归档(signalArchive, 同源) 必须结论一致, 防止两套代码再次分歧上线。
+            # 语义差异: 实盘卡有"持仓中不切换"和"pending待买入"两种锁定态, 此时 buy 的
+            #   code 不代表当日新截面第一; 这两种态只校验日期, 不强制比对 code。
+            _rls = payload.get('rotationLiveSignals')
+            _sa = payload.get('signalArchive') or []
+            if _rls and _sa:
+                _sa0 = _sa[0]
+                if _rls.get('date') != _sa0.get('date'):
+                    raise AssertionError(
+                        f'[一致性守卫2失败] 实盘判定卡日期={_rls.get("date")} vs '
+                        f'买入信号归档日期={_sa0.get("date")} 不一致, 禁止带分歧上线。')
+                _rbuy = _rls.get('buy') or {}
+                _is_locked = bool(_rbuy.get('isPending') or _rbuy.get('isHolding'))
+                if not _is_locked:
+                    _rcode = _rbuy.get('code')
+                    _sigs = _sa0.get('signals') or []
+                    _scode = _sigs[0]['code'] if _sigs else None
+                    if _rcode != _scode:
+                        raise AssertionError(
+                            f'[一致性守卫2失败] 实盘判定卡截面第一={_rcode} vs '
+                            f'买入信号归档第一={_scode}({_sa0.get("date")}) 不一致, 禁止上线。')
+                    if _rcode and _sigs:
+                        _rscore = _rbuy.get('score') or 0
+                        _sscore = _sigs[0].get('trend') or 0
+                        if abs(float(_rscore) - float(_sscore)) > 0.1:
+                            raise AssertionError(
+                                f'[一致性守卫2失败] 实盘判定卡趋势分={_rscore} vs '
+                                f'买入信号归档趋势分={_sscore}({_rcode}) 不一致, 禁止上线。')
+                print(f'[一致性守卫2] OK: 实盘判定卡日期={_rls.get("date")} 与买入信号归档'
+                      f'({"持仓/待买锁定态,仅校验日期" if _is_locked else "截面第一+趋势分全部一致"})')
             # 强度榜专用: 全池全周期RPS历史(供前端按选中周期算强势天数/排名升降/共振)。
             # 压缩存储: c=全局code表, d=日期表(最新在前), v[日][codeIdx]=[8周期RPS×10取整],
             # 缺失为null。相比逐日对象省约63%体积。前端 unzipRankArchive() 还原。

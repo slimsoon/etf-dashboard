@@ -18,6 +18,7 @@ BJ_TZ = timezone(timedelta(hours=8))
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE)
 import engine_v2 as EV
+import unified_snaps as US
 
 OUT = os.path.join(EV.DATA, 'rotation_live_signals.json')
 
@@ -81,7 +82,10 @@ def _lead_days_and_runup(snaps, codes, top5, trend, target):
 
 
 def main():
-    snaps = EV.load_snapshots()
+    # 2026-12-15 统一数据源: 改用看板同源截面(kline_cache+113池)+统一趋势分,
+    # 与历史日报归档/实时区 rankings 单一数据源, 杜绝两套池子算分歧。
+    # engine_v2 的 load_snapshots()(rps_history.json 旧池)不再用于实时判定。
+    snaps = US.build_snapshots()
     rp_path = EV.REPLAY_CACHE
     rp = json.load(open(rp_path, encoding='utf-8')) if os.path.exists(rp_path) else {}
     names = _names()
@@ -91,8 +95,8 @@ def main():
         print('[rotation_live] 无 RPS 截面，跳过')
         return
 
-    # 与 backtest 同一口径：top5/top10/趋势分
-    top5, _top10, _order, trend = EV.precompute_trend(snaps)
+    # 与看板归档同源同口径：top5/top10/趋势分（统一模块，当日掉出前10不重置历史连续）
+    top5, _top10, _order, trend = US.precompute_trend(snaps)
     codes = list(last['rps'].keys())
 
     RUN10_LIMIT = 15.0  # 2026-12-12 用户拍板落地: 前10日涨幅>15% 信号作废(两版同口径)
