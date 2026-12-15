@@ -644,11 +644,11 @@ def main():
                     st, t10 = _arch_streaks(si, c)
                     t = trend_score(rps_int, st, t10)
                     _tmap[c] = t
-                    scored.append((t, c, v))
+                    scored.append((t, c, v, st, t10))
                 trend_by_day.append(_tmap)
                 scored.sort(key=lambda x: (-x[0], -x[2].get('20', 0)))
                 rows = []
-                for trend, c, v in scored[:10]:
+                for trend, c, v, st, t10 in scored[:10]:
                     px = s.get('px', {})
                     p_now = px.get(c)
                     p10 = snaps[si - 10].get('px', {}).get(c) if si >= 10 else None
@@ -657,7 +657,8 @@ def main():
                     ret20 = round((p_now / p20 - 1) * 100, 2) if p_now and p20 else None
                     rows.append({'code': c, 'name': names.get(c, c),
                                  'theme': classify_theme(names.get(c, c)),
-                                 'rps': v, 'trend': trend, 'ret10': ret10, 'ret20': ret20})
+                                 'rps': v, 'trend': trend, 'ret10': ret10, 'ret20': ret20,
+                                 'streak': st, 'top10d': t10})
                 # scored 已按趋势分倒序(同分再按 RPS20 倒序), rows 沿用该顺序
                 archive.append({'date': s['date'], 'rows': rows})
             # 只保留近一个月归档(2026-12-13精简: 原471天占825KB, 用户要求近一个月)。
@@ -2417,9 +2418,9 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     Array.from(el.children).forEach((b,i)=>b.classList.toggle('on',i===cur));
     const day=A[cur];
     const pctCell=(v)=>v==null?'—':`<span class="${v>0?'up':v<0?'down':''}">${v>0?'+':''}${v.toFixed(2)}</span>`;
-    tbl.innerHTML='<thead><tr><th>#</th><th>代码</th><th>名称</th><th>主题</th><th title="全看板统一口径：RPS20×连续强势天数+RPS20×连续前10天数×0.5（与候选榜/买入信号同公式），本表按此倒序">趋势分 ⓘ</th><th title="收盘价÷10交易日前收盘价−1">10日涨幅% ⓘ</th><th title="收盘价÷20交易日前收盘价−1">20日涨幅% ⓘ</th><th>RPS20</th><th>RPS10</th><th>RPS5</th><th>RPS60</th></tr></thead><tbody>'+
-      day.rows.map((r,i)=>`<tr><td>${i+1}</td><td class="code">${r.code}</td><td>${r.name}</td><td>${r.theme}</td><td class="up">${fmt2(r.trend)}</td><td>${pctCell(r.ret10)}</td><td>${pctCell(r.ret20)}</td><td class="up">${fmt(r.rps[20])}</td><td>${fmt(r.rps[10])}</td><td>${fmt(r.rps[5])}</td><td>${fmt(r.rps[60])}</td></tr>`).join('')+'</tbody>';
-    document.getElementById('archNote').textContent=`${day.date} · 全池趋势分前十 · 按趋势分倒序（行号=当日全池趋势分名次，可与候选榜"昨N"对照）· 点击查看其他交易日（共 ${A.length} 天）`;
+    tbl.innerHTML='<thead><tr><th>#</th><th>代码</th><th>名称</th><th>主题</th><th title="全看板统一口径：RPS20×连续强势天数+RPS20×连续前10天数×0.5（与候选榜/买入信号同公式），本表按此倒序">趋势分 ⓘ</th><th title="连续多少个交易日 RPS20≥90（含当日），趋势分第一乘数">连续强势 ⓘ</th><th title="连续多少个交易日 RPS20 排名进全池前10（含当日），趋势分第二乘数×0.5">连续前10 ⓘ</th><th title="收盘价÷10交易日前收盘价−1">10日涨幅% ⓘ</th><th title="收盘价÷20交易日前收盘价−1">20日涨幅% ⓘ</th><th>RPS20</th><th>RPS10</th><th>RPS5</th><th>RPS60</th></tr></thead><tbody>'+
+      day.rows.map((r,i)=>`<tr><td>${i+1}</td><td class="code">${r.code}</td><td>${r.name}</td><td>${r.theme}</td><td class="up">${fmt2(r.trend)}</td><td>${r.streak==null?'—':r.streak+'天'}</td><td>${r.top10d==null?'—':r.top10d+'天'}</td><td>${pctCell(r.ret10)}</td><td>${pctCell(r.ret20)}</td><td class="up">${fmt(r.rps[20])}</td><td>${fmt(r.rps[10])}</td><td>${fmt(r.rps[5])}</td><td>${fmt(r.rps[60])}</td></tr>`).join('')+'</tbody>';
+    document.getElementById('archNote').innerHTML=`${day.date} · 全池趋势分前十 · 按趋势分倒序（行号=当日全池趋势分名次，可与候选榜"昨N"对照）· 点击查看其他交易日（共 ${A.length} 天）<br><b>趋势分公式</b>＝RPS20 × 连续强势天数 ＋ RPS20 × 连续前10天数 × 0.5（全看板统一口径，与候选榜/买入信号/回测选股同公式）；连续强势＝RPS20≥90 连续天数，连续前10＝RPS20 全池排名进前10 连续天数，均含当日。以 12-15 第三名科创50为例：98.1×13 ＋ 98.1×13×0.5 ≈ 1912.9。`;
   };
   A.forEach((d,i)=>{const b=document.createElement('button');b.textContent=d.date.slice(5);b.title=d.date;b.onclick=()=>{cur=i;render();};el.appendChild(b);});
   render();
