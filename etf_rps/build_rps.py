@@ -1565,6 +1565,10 @@ tr:hover td{background:#fafafa}
 .live-sell.off .ls-dist{color:#a1a1aa}
 .ls-bar{height:5px;border-radius:999px;background:#f4f4f5;margin-top:5px;overflow:hidden}
 .ls-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#fbbf24,#ef4444)}
+.src-tag{display:inline-block;font-size:9px;line-height:1.4;padding:0 4px;border-radius:3px;margin-left:5px;vertical-align:1px;font-weight:700;white-space:nowrap}
+.src-live{background:#ecfdf5;color:#047857;border:1px solid #a7f3d0}
+.src-snap{background:#f4f4f5;color:#71717a;border:1px solid #e4e4e7}
+.src-mix{background:#fffbeb;color:#b45309;border:1px solid #fde68a}
 .live-foot{font-size:11px;color:var(--muted);line-height:1.8;margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
 /* 动量轮动 · 第一阶段规则审查 */
 .audit-stage{background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:13px 15px;margin-bottom:14px;font-size:13px;line-height:1.75}
@@ -1606,7 +1610,7 @@ tr:hover td{background:#fafafa}
 <div class="rt-bar" id="rtBar">
 <button class="rt-btn" id="rtBtn" onclick="refreshLive()">⟳ 刷新实时行情</button>
 <span class="rt-status" id="rtStatus">尚未刷新 · 上方「后台数据更新于」为 RPS/排名/信号的判定时间</span>
-<span class="rt-note">此处只刷新现价/涨跌，不改 RPS / 排名 / 信号；两个时间各自独立</span>
+<span class="rt-note">现价/涨跌实时拉取；判定区现价项随之重算，趋势/评分/排名保持收盘快照；不改 RPS / 排名 / 信号</span>
 </div>
 <div class="main-tabs" id="mainTabs"><button data-pane="daily" class="on">每日观察</button><button data-pane="strategy">RPS轮动</button><button data-pane="momentum">动量轮动</button></div>
 <div class="tabpane on" id="pane-daily">
@@ -1783,6 +1787,40 @@ function nearestIdx(ds,date){
 }
 const arrow=(m)=>m>0?`<span style="color:var(--red)">↑${m}</span>`:m<0?`<span style="color:var(--green)">↓${-m}</span>`:'<span style="color:var(--muted)">–</span>';
 
+// ===== 实时判定辅助: 现价项可重算, 趋势项保持收盘快照 =====
+const SRCLIVE='<span class="src-tag src-live">实时</span>';
+const SRCSNAP='<span class="src-tag src-snap">收盘快照</span>';
+const SRCMIX='<span class="src-tag src-mix">峰值收盘·回撤实时</span>';
+const numOf=(re,txt)=>{const m=String(txt==null?'':txt).match(re);return m?parseFloat(m[1]):null;};
+const livePxOf=(code)=>{const q=RT[code];const p=q?parseFloat(q.px):NaN;return (isFinite(p)&&p>0)?p:null;};
+function momBasis(L){
+  const B=L.buy||{},S=L.sells||[],P=L.position||{};
+  const snapPx=Number(P.price)||0;
+  const buyPx=Number(P.buyPx)||0;
+  const peakGain=Number(P.peakGainPct)||0;
+  const peakPx=buyPx*(1+peakGain/100);
+  const f=(id)=>S.filter(x=>x.id===id)[0]||{};
+  const chk=(k)=>(B.checks||[]).filter(c=>c.k===k)[0]||{};
+  const ma20=numOf(/MA20=([\d.]+)/,f('趋势1').thr);
+  const ma60=numOf(/MA60=([\d.]+)/,f('趋势2').thr);
+  const ma20prev=numOf(/>([\d.]+)$/,chk('价格>20日前MA20').cur);
+  const m1b=Number(B.m1)||0;
+  const m1s=numOf(/([-\d.]+)%/,f('趋势3').cur);
+  const p20b=(1+m1b/100)>0?snapPx/(1+m1b/100):0;
+  const m1sUse=(m1s==null?m1b:m1s);
+  const p20s=(1+m1sUse/100)>0?snapPx/(1+m1sUse/100):0;
+  return {snapPx,buyPx,peakGain,peakPx,ma20,ma60,ma20prev,p20b,p20s,m1b,m1s:m1sUse};
+}
+function rotBasis(L){
+  const H=L.holding||{},S=L.sells||[];
+  const f=(id)=>S.filter(x=>x.id===id)[0]||{};
+  const snapPx=Number(H.lastPx)||0;
+  const buyPx=Number(H.buyPx)||0;
+  const peakPx=Number(H.peak)||0;
+  const ma20=numOf(/MA20=([\d.]+)/,f('跌破MA20').thr);
+  return {snapPx,buyPx,peakPx,ma20};
+}
+
 // ===== 实时行情(只读展示层): 浏览器直连腾讯行情, 不改RPS/排名/信号/回测 =====
 let RT={},RTTime='';
 const symOf=(code)=> (code[0]==='5'?'sh':'sz')+code;
@@ -1822,8 +1860,10 @@ async function refreshLive(){
     RT=next;
     RTTime=new Date().toLocaleString('zh-CN',{hour12:false});
     st.className='rt-status ok';
-    st.textContent=`✓ 实时行情刷新于 ${RTTime} · ${Object.keys(RT).length} 只 · 仅叠加现价/涨跌，不改 RPS/排名/信号`;
+    st.textContent=`✓ 实时行情刷新于 ${RTTime} · ${Object.keys(RT).length} 只 · 判定区现价项已重算；趋势/评分/排名仍为收盘快照`;
     renderTable();
+    if(typeof renderRotLive==='function')renderRotLive();
+    if(typeof renderMomLive==='function')renderMomLive();
   }catch(e){
     st.className='rt-status err';
     st.textContent='拉取失败：'+(e&&e.message||e)+'（请检查网络后重试）';
@@ -2087,8 +2127,8 @@ renderTable();
 
 document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=>`<span class="tag ${m.avgRps20>=90?'':'b'}" style="font-size:12px">${m.theme} · ${m.count}只 · RPS均 ${m.avgRps20}</span>`).join('')+'</div>';
 
-// ===== RPS轮动 买卖信号实时判定（仅展示层，不改执行口径、不动回测）=====
-(function(){
+// ===== RPS轮动 买卖信号实时判定（现价项随刷新重算 / 趋势项保持收盘快照）=====
+function renderRotLive(){
   const box=document.getElementById('rotLive');
   if(!box)return;
   const L=D.rotationLiveSignals||null;
@@ -2097,22 +2137,31 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     return;
   }
   const B=L.buy||{}, S=L.sells||[], H=L.holding||{}, PA=L.params||{};
+  const bs=rotBasis(L);
+  const livePx=livePxOf(H.code||'');
+  const px=livePx!=null?livePx:bs.snapPx;
+  const tagLive=livePx!=null?SRCLIVE:SRCSNAP;
+  const retPct=bs.buyPx>0?(px/bs.buyPx-1)*100:(Number(H.retPct)||0);
+  const ddPct=bs.peakPx>0?(px/bs.peakPx-1)*100:(Number(H.ddPct)||0);
   let vc='stop';
   if(B.isHolding)vc='wait';
   else if(B.code&&B.allPass)vc='ok';
   let html=`<div class="live-wrap">`+
-    `<div class="live-banner"><b>⚠ 辅助预判</b>：数据截至 <b>${L.date||'-'}</b>（生成 ${L.generatedAt||'-'}）。盘中/尾盘数值会随价格变化，<b>一切以收盘确认为准</b>；本面板不触发交易、不改回测与执行口径。<span class="lv-date">卖出后才切换 · T日确认 / T+1开盘</span></div>`;
+    `<div class="live-banner"><b>⚠ 辅助预判</b>：判定基准截至 <b>${L.date||'-'}</b>（生成 ${L.generatedAt||'-'}）。`+
+    `<span class="src-tag src-live">实时</span>现价/浮盈/回撤/破位/止损止盈距离`+
+      (livePx!=null?`已按 <b>${RTTime||'实时'}</b> 重算（现价 ${px.toFixed(3)}）`:`仍为收盘快照，点「刷新实时行情」后按实时价重算`)+
+    `；<span class="src-tag src-snap">收盘快照</span>趋势/评分/排名/均线/峰值/溢价盘中不重算。<b>一切以收盘确认为准</b>。`+
+    `<span class="lv-date">卖出后才切换 · T日确认 / T+1开盘</span></div>`;
 
-  // 买入判定（标题直接显示截面第一的溢价，超限红色警示）
   const _prem=(typeof B.premium==='number')?B.premium:null;
   const _navDateTip=D.navDate?`（净值截至 ${D.navDate}）`:'';
-  const _premBadge=_prem==null?'':`<span style="margin-left:8px;font-size:12px;font-weight:700;color:${_prem>5?'var(--red)':'var(--green)'}">本ETF溢价 ${_prem>0?'+':''}${fmt2(_prem)}%<span style="font-weight:400;font-size:11px;color:var(--muted)"> ${_navDateTip}</span>${_prem>5?' ⚠高溢价禁买':''}</span>`;
+  const _premBadge=_prem==null?'':`<span style="margin-left:8px;font-size:12px;font-weight:700;color:${_prem>5?'var(--red)':'var(--green)'}">本ETF溢价 ${_prem>0?'+':''}${fmt2(_prem)}%<span style="font-weight:400;font-size:11px;color:var(--muted)"> ${_navDateTip}</span>${_prem>5?' ⚠高溢价禁买':''}${SRCSNAP}</span>`;
   html+=`<div class="live-sec-title"><span class="live-dot"></span>买入条件实时判定 <span class="live-sub">${B.code?((B.name||'')+' '+B.code+' · RPS20 '+fmt(B.r20)+' / RPS60 '+fmt(B.r60)+' · 连续前5 '+(B.streak5||0)+'天 · 趋势分 '+fmt(B.score)):'无截面数据'}${_premBadge}</span></div>`+
     `<div class="live-buy-head"><span class="live-verdict ${vc}">${B.verdict||'—'}</span>`+
     `<span style="font-size:12px;color:var(--muted)">${B.isHolding?'当前持仓，先等卖出信号':'截面筛选 · 溢价>5%剔除后顺延'}</span></div>`;
   if(B.code){
     html+=`<div class="live-checks">`+
-      (B.checks||[]).map(c=>`<div class="live-check ${c.pass?'pass':'fail'}"><span class="ck-ico">${c.pass?'✓':'×'}</span><span class="ck-name">${c.k}</span><span class="ck-val">${c.cur} / ${c.thr}</span></div>`).join('')+
+      (B.checks||[]).map(c=>`<div class="live-check ${c.pass?'pass':'fail'}"><span class="ck-ico">${c.pass?'✓':'×'}</span><span class="ck-name">${c.k}${SRCSNAP}</span><span class="ck-val">${c.cur} / ${c.thr}</span></div>`).join('')+
       `</div>`+
       `<div class="note" style="margin-top:10px">${B.isHolding?'当前持仓不另起买点：只有卖出条件触发、转现金后，才按最新截面重新买入。':'待买入信号为 T 日收盘确认，下一交易日开盘成交。'}</div>`;
     if((B.filtered||[]).length){
@@ -2122,31 +2171,39 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     html+=`<div class="note">当前无同时满足 RPS20&gt;95、RPS60&gt;80 且连续3日进 RPS20 前5 的候选。</div>`;
   }
 
-  // 卖出判定
   const hasH=H&&H.code&&H.code!=='CASH';
-  html+=`<div class="live-sec-title"><span class="live-dot"></span>卖出条件实时判定 <span class="live-sub">${hasH?('持仓 '+H.name+' '+H.code+' · 现价 '+H.lastPx+' · 成本 '+H.buyPx+' · 浮盈 '+(H.retPct>=0?'+':'')+fmt(H.retPct)+'%'):'当前空仓'}</span></div>`;
+  html+=`<div class="live-sec-title"><span class="live-dot"></span>卖出条件实时判定 <span class="live-sub">${hasH?('持仓 '+H.name+' '+H.code+' · 现价 '+px.toFixed(3)+tagLive+' · 成本 '+(H.buyPx||'-')+' · 浮盈 '+(retPct>=0?'+':'')+retPct.toFixed(2)+'%'+tagLive):'当前空仓'}</span></div>`;
   if(hasH){
     html+=`<div class="live-buy-head" style="margin-bottom:9px">`+
       `<span class="bsig-badge ${L.anyTriggered?'':'hold'}">${L.anyTriggered?'有卖出条件已触发':'暂无卖出触发'}</span>`+
-      `<span style="font-size:12px;color:var(--muted)">峰值 ${H.peak} · 当前回撤 ${fmt(H.ddPct)}% · MA20 ${H.ma20||'-'} · ${H.canSell?'可卖':'T+1当日不可卖'}</span></div>`+
+      `<span style="font-size:12px;color:var(--muted)">峰值 ${H.peak}${SRCSNAP} · 当前回撤 ${ddPct.toFixed(2)}%${tagLive} · MA20 ${H.ma20||'-'}${SRCSNAP} · ${H.canSell?'可卖':'T+1当日不可卖'}</span></div>`+
       `<div class="live-sell-list">`+S.map(s=>{
-        const rowCls=s.triggered?'touch':(s.switched?'':'off');
-        const w=s.distPct==null?0:Math.max(4,100-Math.min(100,Number(s.distPct)*3));
+        let cur=s.cur,distText=s.distText,distPct=s.distPct,trig=s.triggered,tag=SRCSNAP;
+        if(s.id==='回撤6%'&&bs.peakPx>0){
+          tag=tagLive;cur='回撤 '+ddPct.toFixed(2)+'%';distPct=Math.max(0,-ddPct+6);trig=ddPct<=-6;
+          distText=trig?'已触发回撤卖出':('还需回落 '+Math.max(0,-ddPct+6).toFixed(2)+'%（峰值 '+bs.peakPx.toFixed(3)+'）');
+        }else if(s.id==='跌破MA20'&&bs.ma20!=null){
+          tag=tagLive;cur=px.toFixed(3);distPct=(px/bs.ma20-1)*100;trig=px<bs.ma20;
+          distText=trig?'已跌破 MA20':('还需跌 '+Math.max(0,distPct).toFixed(2)+'% 破 MA20');
+        }
+        const rowCls=trig?'touch':(s.switched?'':'off');
+        const w=distPct==null?0:Math.max(4,100-Math.min(100,Math.abs(Number(distPct))*3));
         return `<div class="live-sell ${rowCls}"><span class="ls-id">${s.id}</span>`+
-          `<div class="ls-main"><div class="ls-name">${s.name}<span class="ls-streak s0">即时判定</span></div>`+
-          `<div class="ls-meta">${s.cur}<span class="sep">|</span>${s.thr}</div></div>`+
-          `<div class="ls-meter"><div class="ls-dist" title="${s.distText||''}">${s.triggered?'已触发':(s.distText||'—')}</div>`+
-          (s.distPct!=null?`<div class="ls-bar"><i style="width:${w.toFixed(0)}%"></i></div>`:'')+
+          `<div class="ls-main"><div class="ls-name">${s.name}<span class="ls-streak s0">即时判定</span>${tag}</div>`+
+          `<div class="ls-meta">当前 ${cur}<span class="sep">|</span>${s.thr}</div></div>`+
+          `<div class="ls-meter"><div class="ls-dist" title="${distText||''}">${trig?'已触发':(distText||'—')}</div>`+
+          (distPct!=null?`<div class="ls-bar"><i style="width:${w.toFixed(0)}%"></i></div>`:'')+
           `</div></div>`;
       }).join('')+`</div>`;
   }else{
     html+=`<div class="note">当前空仓，无卖出条件需要判定。</div>`;
   }
 
-  html+=`<div class="live-foot">执行口径：买入 RPS20&gt;${PA.r20Min||95}、RPS60&gt;${PA.r60Min||80}、连续 ${PA.streak5||3} 日进 RPS20 前5、趋势分最高且溢价≤${PA.premium||5}%；卖出 = 持仓期最高价回撤≥${PA.ddLimit||6}%（按收盘判定）或 收盘价跌破 MA${PA.maPeriod||20}；<b>卖出后才切换</b>。<br>提示：距离条只是当前截面估算，盘中会反复变化；真实交易请以收盘后的看板信号与既定规则为准。</div>`+
+  html+=`<div class="live-foot">执行口径：买入 RPS20&gt;${PA.r20Min||95}、RPS60&gt;${PA.r60Min||80}、连续 ${PA.streak5||3} 日进 RPS20 前5、趋势分最高且溢价≤${PA.premium||5}%；卖出 = 持仓期最高价回撤≥${PA.ddLimit||6}%（按收盘判定）或 收盘价跌破 MA${PA.maPeriod||20}；<b>卖出后才切换</b>。<br>提示：<span class="src-tag src-live">实时</span>项随刷新按现价重算；<span class="src-tag src-snap">收盘快照</span>项来自 T-1 收盘、盘中不变；真实交易请以收盘后的看板信号与既定规则为准。</div>`+
     `</div>`;
   box.innerHTML=html;
-})();
+}
+renderRotLive();
 
 // ===== 买入信号 / 当前持仓 =====
 (function(){
@@ -2598,8 +2655,8 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
   renderArch();
 })();
 
-// ===== 买卖信号实时判定（仅展示层预判，不改执行口径、不动回测）=====
-(function(){
+// ===== 动量 买卖信号实时判定（现价项随刷新重算 / 趋势项保持收盘快照；不改执行口径）=====
+function renderMomLive(){
   const box=document.getElementById('momLive');
   if(!box)return;
   const L=(D.momentum&&D.momentum.liveSignals)||null;
@@ -2608,30 +2665,44 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
     return;
   }
   const B=L.buy||{}, S=L.sells||[], P=L.position||{}, PA=L.params||{};
-  const pct=v=>(v==null?'-':(Number(v)*100).toFixed(0)+'%');
+  const bs=momBasis(L);
+  const livePx=livePxOf((L.holding&&L.holding.code)||'');
+  const px=livePx!=null?livePx:bs.snapPx;
+  const tagLive=livePx!=null?SRCLIVE:SRCSNAP;
   const isCash=!L.holding||L.holding.code==='CASH'||!L.holding.code;
+  const retPct=bs.buyPx>0?(px/bs.buyPx-1)*100:(Number(P.retPct)||0);
+  const ddPct=bs.peakPx>0?(px/bs.peakPx-1)*100:(Number(P.curDdPct)||0);
+  const m1b=bs.p20b>0?(px/bs.p20b-1)*100:bs.m1b;
+  const m1s=bs.p20s>0?(px/bs.p20s-1)*100:bs.m1s;
+  const pct=v=>(v==null?'-':(Number(v)*100).toFixed(0)+'%');
   let vc='stop';
   if(B.sameAsHold)vc='wait';
   else if(B.allPass)vc='ok';
 
   let html=`<div class="live-wrap">`+
-    `<div class="live-banner"><b>⚠ 辅助预判</b>：数据截至 <b>${L.date||'-'}</b>（生成 ${L.generatedAt||'-'}）。盘中/尾盘数值会随价格变化，<b>一切以收盘确认为准</b>；本面板不触发交易、不改回测与执行口径。<span class="lv-date">买入T日确认/T+1开盘 · 卖出触发当日收盘</span></div>`;
+    `<div class="live-banner"><b>⚠ 辅助预判</b>：判定基准截至 <b>${L.date||'-'}</b>（生成 ${L.generatedAt||'-'}）。`+
+      `<span class="src-tag src-live">实时</span>现价/浮盈/回撤/破位距离/止损止盈距离`+
+      (livePx!=null?`已按 <b>${RTTime||'实时'}</b> 重算（现价 ${px.toFixed(3)}）`:`仍为收盘快照，点「刷新实时行情」后按实时价重算`)+
+      `；<span class="src-tag src-snap">收盘快照</span>趋势项/评分/排名/均线/峰值/溢价盘中不重算。`+
+      `<b>一切以收盘确认为准</b>。<span class="lv-date">买入T日确认/T+1开盘 · 卖出触发当日收盘</span></div>`;
 
-  // 买入判定（标题直接显示截面第一的溢价，超限红色警示）
-  const _mPremChk=(B.checks||[]).find(c=>String(c.k).indexOf('溢价')>=0);
+  const _mPremChk=(B.checks||[]).filter(c=>String(c.k).indexOf('溢价')>=0)[0];
   const _mPremVal=_mPremChk?parseFloat(String(_mPremChk.cur).replace(/[^-\d.]/g,'')):null;
   const _mNavDateTip=D.navDate?`（净值截至 ${D.navDate}）`:'';
   const _mPremBadge=(_mPremVal==null||isNaN(_mPremVal))?'':`<span style="margin-left:8px;font-size:12px;font-weight:700;color:${_mPremVal>5?'var(--red)':'var(--green)'}">本ETF溢价 ${_mPremVal>0?'+':''}${fmt2(_mPremVal)}%<span style="font-weight:400;font-size:11px;color:var(--muted)"> ${_mNavDateTip}</span>${_mPremVal>5?' ⚠高溢价禁买':''}</span>`;
-  // 买入判定
   if(B.code){
-    html+=`<div class="live-sec-title"><span class="live-dot"></span>买入条件实时判定 <span class="live-sub">末日截面第一 · ${B.name||''} ${B.code||''} · 评分 ${fmt(B.score)} · 20日 ${B.m1>0?'+':''}${fmt(B.m1)}%${_mPremBadge}</span></div>`+
+    const ck=(c)=>{
+      let cur=c.cur,pass=c.pass,tag=SRCSNAP;
+      if(c.k==='20日涨幅>0'){cur=(m1b>0?'+':'')+m1b.toFixed(2)+'%';pass=m1b>0;tag=tagLive;}
+      else if(c.k==='价格>MA20'){cur=px.toFixed(4)+'>'+(bs.ma20!=null?bs.ma20.toFixed(4):'-');pass=bs.ma20!=null&&px>bs.ma20;tag=tagLive;}
+      else if(c.k==='价格>20日前MA20'){cur=px.toFixed(4)+'>'+(bs.ma20prev!=null?bs.ma20prev.toFixed(4):'-');pass=bs.ma20prev!=null&&px>bs.ma20prev;tag=tagLive;}
+      return `<div class="live-check ${pass?'pass':'fail'}"><span class="ck-ico">${pass?'✓':'×'}</span><span class="ck-name">${c.k}${tag}</span><span class="ck-val">${cur} / ${c.thr}</span></div>`;
+    };
+    html+=`<div class="live-sec-title"><span class="live-dot"></span>买入条件实时判定 <span class="live-sub">末日截面第一 · ${B.name||''} ${B.code||''} · 评分 ${fmt(B.score)} · 20日 ${m1b>0?'+':''}${m1b.toFixed(2)}%${_mPremBadge}</span></div>`+
       `<div class="live-buy-head"><span class="live-verdict ${vc}">${B.verdict||'—'}</span>`+
       `<span style="font-size:12px;color:var(--muted)">截面第 ${B.rank||'-'} 名 · ${B.allPass?'7 项全过':'存在未过条件'}</span></div>`+
-      `<div class="live-checks">`+
-        (B.checks||[]).map(c=>`<div class="live-check ${c.pass?'pass':'fail'}"><span class="ck-ico">${c.pass?'✓':'×'}</span><span class="ck-name">${c.k}</span><span class="ck-val">${c.cur} / ${c.thr}</span></div>`).join('')+
-      `</div>`;
-    // 高溢价风险醒目提示：溢价>5% 时实盘放弃该信号（回测曲线仍按 premium OFF 裸口径）
-    const premChk=(B.checks||[]).find(c=>String(c.k).indexOf('溢价')>=0);
+      `<div class="live-checks">`+(B.checks||[]).map(ck).join('')+`</div>`;
+    const premChk=(B.checks||[]).filter(c=>String(c.k).indexOf('溢价')>=0)[0];
     if(premChk&&!premChk.pass){
       html+=`<div style="margin-top:9px;padding:9px 11px;border:1px solid var(--red);border-left:4px solid var(--red);border-radius:7px;background:rgba(214,40,40,.06);font-size:12px">`+
         `<b style="color:var(--red)">⚠ 高溢价风险提示</b>：截面第一 <b>${B.code||''} ${B.name||''}</b> 当前溢价 <b style="color:var(--red)">${premChk.cur}</b>（阈值 ${premChk.thr}${D.navDate?'，净值截至 '+D.navDate:''}），<b>实盘禁止追买</b>——须放弃该信号并按评分顺延下一只合格 ETF；净值为盘后数据、盘中以交易软件实时 IOPV 为准，净值缺失时虽不过滤，跨境/QDII 类请自行核对实时溢价率后再下单。<br>`+
@@ -2642,39 +2713,57 @@ document.getElementById('map').innerHTML='<div class="tags">'+D.marketMap.map(m=
       `<div class="note">当日排名截面缺失，无法判定买入条件。</div>`;
   }
 
-  // 卖出条件实时判定
   html+=`<div class="live-sec-title"><span class="live-dot"></span>卖出条件实时判定 <span class="tag" style="font-size:10px;padding:2px 7px;background:var(--gold);color:#fff">现役高开+拦截版</span> <span class="live-sub">${isCash?'当前空仓':'持仓 '+((P.name||L.holding.code||'')+' '+(L.holding.code||''))}</span></div>`;
   if(isCash){
     html+=`<div class="note">当前空仓，无卖出条件需要判定。</div>`;
   }else{
     html+=`<div class="live-buy-head" style="margin-bottom:9px">`+
       `<span class="bsig-badge ${L.anyTriggered?'':'hold'}">${L.anyTriggered?'有卖出条件已触发':'暂无卖出触发'}</span>`+
-      `<b style="font-size:14px">现价 ${P.price||'-'} · 成本 ${P.buyPx||'-'}</b>`+
-      `<span style="font-size:12px;color:${P.retPct>=0?'var(--red)':'var(--green)'}">浮盈 ${P.retPct>=0?'+':''}${fmt(P.retPct)}%</span>`+
-      `<span style="font-size:12px;color:var(--muted)">峰值 ${P.peakGainPct>=0?'+':''}${fmt(P.peakGainPct)}% · 当前回撤 ${fmt(P.curDdPct)}% · 排名 第${P.rank||'-'}名 · 评分 ${fmt(P.score)}</span></div>`;
+      `<b style="font-size:14px">现价 ${px.toFixed(3)}${tagLive} · 成本 ${bs.buyPx||'-'}</b>`+
+      `<span style="font-size:12px;color:${retPct>=0?'var(--red)':'var(--green)'}">浮盈 ${retPct>=0?'+':''}${retPct.toFixed(2)}%${tagLive}</span>`+
+      `<span style="font-size:12px;color:var(--muted)">峰值 ${bs.peakGain>=0?'+':''}${bs.peakGain.toFixed(1)}%${SRCSNAP} · 当前回撤 ${ddPct.toFixed(2)}%${tagLive} · 排名 第${P.rank||'-'}名${SRCSNAP} · 评分 ${fmt(P.score)}${SRCSNAP}</span></div>`;
     if(S.length){
-      html+=`<div class="live-sell-list">`+S.map(s=>{
-        const rowCls=s.triggered?'touch':(s.switched?'':'off');
+      const row=(s)=>{
+        let cur=s.cur,distText=s.distText,distPct=s.distPct,trig=s.triggered,tag=SRCSNAP;
+        if(s.id==='趋势1'&&bs.ma20!=null){
+          tag=tagLive;cur=px.toFixed(4);distPct=(px/bs.ma20-1)*100;trig=px<bs.ma20;
+          distText=trig?'已跌破 MA20':('还需跌 '+Math.max(0,distPct).toFixed(2)+'% 破 MA20');
+        }else if(s.id==='趋势3'&&bs.p20s>0){
+          tag=tagLive;cur=(m1s>0?'+':'')+m1s.toFixed(2)+'%';distPct=m1s;trig=m1s<0;
+          distText=trig?'20日涨幅已转负':('还需回落 '+Math.max(0,m1s).toFixed(2)+'% 才转负');
+        }else if(s.id==='风控6'&&bs.buyPx>0){
+          tag=tagLive;cur=(retPct>0?'+':'')+retPct.toFixed(2)+'%';distPct=retPct+8;trig=retPct<=-8;
+          distText=trig?'已触及固定止损':('还需跌 '+Math.max(0,distPct).toFixed(2)+'% 到 -8%');
+        }else if(s.id==='风控7'){
+          tag=SRCMIX;
+          const peakOk=bs.peakGain>=5,ddOk=ddPct<=-4;trig=peakOk&&ddOk;
+          cur='峰值'+(bs.peakGain>=0?'+':'')+bs.peakGain.toFixed(1)+'%/回撤'+ddPct.toFixed(2)+'%';
+          if(!peakOk)distText='峰值未达5%，还差'+(5-bs.peakGain).toFixed(2)+'%';
+          else distText=ddOk?'已触发移动止盈':('峰值已达标，回撤还需扩大 '+Math.max(0,-4-ddPct).toFixed(2)+'% 到 -4%');
+        }
+        const rowCls=trig?'touch':(s.switched?'':'off');
+        const w=distPct==null?0:Math.max(4,100-Math.min(100,Math.abs(Number(distPct))*3));
         const streak=String(s.id||'').indexOf('风控')===0
           ? '<span class="ls-streak s0">即时判定</span>'
           : `<span class="ls-streak s${Math.min(s.streak||0,2)}">${s.switched?`连续 ${s.streak||0}/${s.need||'-'}`:'未启用'}</span>`;
-        const w=s.distPct==null?0:Math.max(4,100-Math.min(100,Number(s.distPct)*3));
         return `<div class="live-sell ${rowCls}"><span class="ls-id">${s.id}</span>`+
-          `<div class="ls-main"><div class="ls-name">${s.name}${streak}</div>`+
-          `<div class="ls-meta">当前 ${s.cur}<span class="sep">|</span>阈值 ${s.thr}</div></div>`+
-          `<div class="ls-meter"><div class="ls-dist" title="${s.distText||''}">${s.triggered?'已触发':(s.distText||'—')}</div>`+
-          (s.distPct!=null?`<div class="ls-bar"><i style="width:${w.toFixed(0)}%"></i></div>`:'')+
+          `<div class="ls-main"><div class="ls-name">${s.name}${streak}${tag}</div>`+
+          `<div class="ls-meta">当前 ${cur}<span class="sep">|</span>阈值 ${s.thr}</div></div>`+
+          `<div class="ls-meter"><div class="ls-dist" title="${distText||''}">${trig?'已触发':(distText||'—')}</div>`+
+          (distPct!=null?`<div class="ls-bar"><i style="width:${w.toFixed(0)}%"></i></div>`:'')+
           `</div></div>`;
-      }).join('')+`</div>`;
+      };
+      html+=`<div class="live-sell-list">`+S.map(row).join('')+`</div>`;
     }else{
       html+=`<div class="note">当前无风险持仓，卖出条件不适用。</div>`;
     }
   }
 
-  html+=`<div class="live-foot">执行口径：趋势1–5 / 相对4–5 连续 ${PA.need||'-'} 日确认；固定止损 ${pct(PA.stopLoss)}；移动止盈 峰值≥${pct(PA.trigGain)} 且回撤≥${PA.drawdown!=null?(Number(PA.drawdown)*100).toFixed(0)+'%':'-'}；评分线 ${PA.scoreMin!=null?PA.scoreMin:'-'}；排名跌出前 ${PA.rankOut!=null?PA.rankOut:'-'}；评分低于 ${PA.scoreBelow!=null?PA.scoreBelow:'-'}；溢价过滤 ≤${pct(PA.premium)}。<br>提示：❌ 表示当前未满足该条件，不等于马上卖出；距离是按当前价/指标估算，盘中会反复变化。真实交易请以收盘后的看板信号与既定规则为准。</div>`+
+  html+=`<div class="live-foot">执行口径：趋势1–5 / 相对4–5 连续 ${PA.need||'-'} 日确认；固定止损 ${pct(PA.stopLoss)}；移动止盈 峰值≥${pct(PA.trigGain)} 且回撤≥${PA.drawdown!=null?(Number(PA.drawdown)*100).toFixed(0)+'%':'-'}；评分线 ${PA.scoreMin!=null?PA.scoreMin:'-'}；排名跌出前 ${PA.rankOut!=null?PA.rankOut:'-'}；评分低于 ${PA.scoreBelow!=null?PA.scoreBelow:'-'}；溢价过滤 ≤${pct(PA.premium)}。<br>提示：<span class="src-tag src-live">实时</span>项随刷新按现价重算；<span class="src-tag src-snap">收盘快照</span>项来自 T-1 收盘、盘中不变；❌ 仅表示当前未满足、不等于马上卖出；一切以收盘确认为准。</div>`+
     `</div>`;
   box.innerHTML=html;
-})();
+}
+renderMomLive();
 
 // ===== 动量轮动回测结果 =====
 (function(){
