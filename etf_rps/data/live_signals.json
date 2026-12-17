@@ -1,6 +1,6 @@
 {
  "date": "2026-12-17",
- "generatedAt": "2026-12-17 21:35:40",
+ "generatedAt": "2026-12-17 21:46:19",
  "holding": {
   "code": "512690",
   "date": "2026-12-17",
@@ -19,7 +19,7 @@
   "leadDays": 1,
   "runup10": 5.84,
   "run10Blocked": false,
-  "allPass": false,
+  "allPass": true,
   "checks": [
    {
     "k": "评分≥75",
@@ -59,12 +59,12 @@
    },
    {
     "k": "溢价≤5%",
-    "pass": false,
-    "cur": "+6.22%",
+    "pass": true,
+    "cur": "-0.22%",
     "thr": "5%"
    }
   ],
-  "verdict": "不买入 · 截面第一未过全部入场条件，继续持币"
+  "verdict": "待买入 · 截面第一满足全部入场条件（T+1开盘执行）"
  },
  "sells": [
   {
