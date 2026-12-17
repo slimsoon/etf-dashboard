@@ -834,9 +834,14 @@ def main():
             if _rls and _sa:
                 _sa0 = _sa[0]
                 if _rls.get('date') != _sa0.get('date'):
-                    raise AssertionError(
-                        f'[一致性守卫2失败] 实盘判定卡日期={_rls.get("date")} vs '
-                        f'买入信号归档日期={_sa0.get("date")} 不一致, 禁止带分歧上线。')
+                    _g2_msg = (f'[一致性守卫2] 实盘判定卡日期={_rls.get("date")} vs '
+                               f'买入信号归档日期={_sa0.get("date")} 不一致')
+                    if is_live:
+                        # 2026-12-17: 盘中判定卡依赖前一日replay缓存, 日期滞后于当日
+                        # 盘中现算的归档是预期现象, 软告警放行, 避免连累 archive/rankArchive。
+                        print(_g2_msg + ' —— 盘中判定卡滞后, 软告警放行(收盘后会重算对齐)。')
+                    else:
+                        raise AssertionError(_g2_msg + ', 禁止带分歧上线。')
                 _rbuy = _rls.get('buy') or {}
                 _is_locked = bool(_rbuy.get('isPending') or _rbuy.get('isHolding'))
                 if not _is_locked:
@@ -877,8 +882,15 @@ def main():
             payload['rankArchive'] = {'c': all_codes,
                                       'd': list(reversed(dates_c))[:_KEEP],
                                       'v': list(reversed(vals_c))[:_KEEP]}
-        except Exception:
-            payload['archive'] = []
+        except Exception as _arc_err:
+            # 2026-12-17 修复: 盘中CI生成时, 实盘判定卡(rotationLiveSignals)依赖前一日
+            # replay缓存, 日期滞后于当日盘中现算的 signalArchive, 守卫2 的日期一致性断言
+            # 会抛错。旧逻辑在此无条件执行 payload['archive']=[] 把上方已生成好的归档清空,
+            # 导致线上"历史日报归档"整块消失。改为: 保留已生成归档, 仅打印告警。
+            # 收盘后口径一致不会触发; 盘中即便触发也只是归档与判定卡短暂错日, 归档本身有效。
+            print(f'[归档生成告警] {type(_arc_err).__name__}: {_arc_err} —— 已保留当前归档数据, 不清空')
+            if not payload.get('archive'):
+                payload['archive'] = []
     else:
         payload['archive'] = []
     # 注入动量轮动回测结果
