@@ -1,16 +1,16 @@
 {
  "date": "2026-12-17",
- "generatedAt": "2026-12-17 14:48:34",
+ "generatedAt": "2026-12-17 14:51:26",
  "holding": {
   "code": "515650",
   "name": "消费50ETF富国",
   "buy": "2026-11-05",
   "buyPx": 1.125,
-  "lastPx": 1.191,
+  "lastPx": 1.183,
   "peak": 1.215,
-  "retPct": 5.87,
-  "ddPct": 1.98,
-  "ma20": 1.175,
+  "retPct": 5.16,
+  "ddPct": 2.63,
+  "ma20": 1.1746,
   "t0": false,
   "canSell": true
  },
@@ -36,7 +36,7 @@
    {
     "code": "159530",
     "name": "机器人ETF易方达",
-    "premium": 8.01
+    "premium": 6.37
    }
   ]
  },
@@ -48,10 +48,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 4.02,
-   "cur": "回撤 1.98%",
+   "distPct": 3.37,
+   "cur": "回撤 2.63%",
    "thr": "≥ 6%",
-   "distText": "还需回落 4.02%（峰值 1.215）"
+   "distText": "还需回落 3.37%（峰值 1.215）"
   },
   {
    "id": "跌破MA20",
@@ -60,10 +60,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 1.34,
-   "cur": "1.191",
-   "thr": "MA20=1.1750",
-   "distText": "还需跌 1.34% 破 MA20"
+   "distPct": 0.71,
+   "cur": "1.183",
+   "thr": "MA20=1.1746",
+   "distText": "还需跌 0.71% 破 MA20"
   }
  ],
  "anyTriggered": false,
