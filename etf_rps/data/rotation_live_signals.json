@@ -1,16 +1,16 @@
 {
- "date": "2026-12-17",
- "generatedAt": "2026-12-18 11:51:55",
+ "date": "2026-12-18",
+ "generatedAt": "2026-12-18 14:46:41",
  "holding": {
   "code": "515650",
   "name": "消费50ETF富国",
   "buy": "2026-11-05",
   "buyPx": 1.125,
-  "lastPx": 1.184,
+  "lastPx": 1.191,
   "peak": 1.215,
-  "retPct": 5.24,
-  "ddPct": 2.55,
-  "ma20": 1.1747,
+  "retPct": 5.87,
+  "ddPct": 1.98,
+  "ma20": 1.1761,
   "t0": false,
   "canSell": true
  },
@@ -19,12 +19,12 @@
   "name": "机器人ETF易方达",
   "rank": 1,
   "r20": 100.0,
-  "r60": 92.9,
-  "streak5": 3,
-  "score": 450.0,
-  "premium": -0.22,
-  "leadDays": 1,
-  "runup10": 5.84,
+  "r60": 90.2,
+  "streak5": 4,
+  "score": 600.0,
+  "premium": -1.17,
+  "leadDays": 2,
+  "runup10": 8.8,
   "run10Blocked": false,
   "run10Limit": 15.0,
   "allPass": true,
@@ -41,31 +41,31 @@
    {
     "k": "RPS60 > 80",
     "pass": true,
-    "cur": "92.9",
+    "cur": "90.2",
     "thr": ">80"
    },
    {
     "k": "连续3日进RPS20前5",
     "pass": true,
-    "cur": "3天",
+    "cur": "4天",
     "thr": "≥3天"
    },
    {
     "k": "趋势分最高 / 溢价顺延",
     "pass": true,
-    "cur": "第1名 · 分450.0",
+    "cur": "第1名 · 分600.0",
     "thr": "第1名"
    },
    {
     "k": "溢价 ≤ 5%",
     "pass": true,
-    "cur": "-0.22%",
+    "cur": "-1.17%",
     "thr": "≤5%"
    },
    {
     "k": "前10日涨幅 ≤ 15%(防追高)",
     "pass": true,
-    "cur": "+5.84%",
+    "cur": "+8.80%",
     "thr": "≤15%"
    },
    {
@@ -85,10 +85,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 3.45,
-   "cur": "回撤 2.55%",
+   "distPct": 4.02,
+   "cur": "回撤 1.98%",
    "thr": "≥ 6%",
-   "distText": "还需回落 3.45%（峰值 1.215）"
+   "distText": "还需回落 4.02%（峰值 1.215）"
   },
   {
    "id": "跌破MA20",
@@ -97,10 +97,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 0.79,
-   "cur": "1.184",
-   "thr": "MA20=1.1747",
-   "distText": "还需跌 0.79% 破 MA20"
+   "distPct": 1.25,
+   "cur": "1.191",
+   "thr": "MA20=1.1761",
+   "distText": "还需跌 1.25% 破 MA20"
   }
  ],
  "anyTriggered": false,
