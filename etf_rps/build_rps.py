@@ -2589,7 +2589,7 @@ renderRotLive();
     tcVals=curve.map(p=>(tmap[p.date]!=null&&tBase)?tmap[p.date]/tBase:null);
   }
 
-  const W=900,MAIN_H=190,PAD=30,RIGHT=100;
+  const W=1000,MAIN_H=190,PAD=30,RIGHT=200;  // RIGHT加宽到200: 末端策略名+收益率标签有192单位可用, 不再被viewBox裁切; 绘图区W-PAD-RIGHT=770保持不变
   const H=MAIN_H+PAD;
   const allEq=curve.flatMap((p,i)=>{const a=[nEq(p.eq)];bSeries.forEach(b=>a.push(b.vals[i]));if(ovVals[i]!=null)a.push(ovVals[i]);if(tcVals[i]!=null)a.push(tcVals[i]);return a;});
   const lo=Math.min(...allEq),hi=Math.max(...allEq);
@@ -3155,7 +3155,7 @@ renderMomLive();
     if(!seg.length){el.innerHTML='<div class="note">该区间无数据</div>';return;}
     const base=seg[0].eq;
     const vals=seg.map(p=>p.eq/base);
-    const W=900,MAIN_H=190,PAD=30,RIGHT=100,H=MAIN_H+PAD;
+    const W=1000,MAIN_H=190,PAD=30,RIGHT=200,H=MAIN_H+PAD;  // RIGHT加宽到200: 末端标签有192单位放全策略名+收益率; 绘图区W-PAD-RIGHT=770保持不变
     const X=i=>PAD+(i/(seg.length-1))*(W-PAD-RIGHT);
     // 指数对比（可选）
     const bSeries=benchSeries(seg.map(p=>p.d),benchSel2);
@@ -3194,7 +3194,7 @@ renderMomLive();
       let y=Y(o.v);if(y-prevY<13)y=prevY+13;prevY=y;
       y=Math.max(30+4,Math.min(MAIN_H-30,y));
       const pct=(o.v-1)*100;
-      return `<text x="${900-100+8}" y="${y+3}" font-size="10" fill="${o.c}">${o.t} ${pct>0?'+':''}${fmt2(pct)}%</text>`;
+      return `<text x="${W-RIGHT+8}" y="${y+3}" font-size="10" fill="${o.c}">${o.t} ${pct>0?'+':''}${fmt2(pct)}%</text>`;
     }).join('');
     const endDots=endVals.map(o=>`<circle cx="${X(seg.length-1)}" cy="${Y(o.v)}" r="2.5" fill="${o.c}"/>`).join('');
     const y1=Y(1);
