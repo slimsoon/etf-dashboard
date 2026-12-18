@@ -959,6 +959,8 @@ MOM_RESULTS = os.path.normpath(os.path.join(
     os.path.dirname(os.path.abspath(__file__)), '..', 'etf_momentum_rotation', 'results'))
 MOM_GAP_RESULTS = os.path.normpath(os.path.join(
     os.path.dirname(os.path.abspath(__file__)), '..', 'etf_momentum_rotation', 'results_gap1'))
+MOM_TCLOSE_RESULTS = os.path.normpath(os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), '..', 'etf_momentum_rotation', 'results_tclose'))
 
 
 def _nofee_perf_from_curve(raw_curve, trades):
@@ -1130,6 +1132,93 @@ def load_gap1_results(names=None):
     try:
         out['stamp'] = time.strftime('%Y-%m-%d %H:%M:%S',
             time.localtime(os.path.getmtime(os.path.join(MOM_GAP_RESULTS, 'performance_report.md'))))
+    except Exception:
+        pass
+    return out
+
+
+def load_tclose_results(names=None):
+    """读取 results_tclose/（基准+T日收盘 前视理想参考档）的绩效/曲线/成交明细/持仓。
+    结构与 gap1 一致，供动量区作为参考备用档叠加曲线+切换明细。买入日期已记信号日T。"""
+    import csv, json as _json, time as _time, re as _re
+    names = names or {}
+    out = {'available': False, 'perf': [], 'curve': {}, 'trades': [],
+           'holding': None, 'stamp': '', 'name': '基准+T日收盘（前视理想）'}
+    if not os.path.isdir(MOM_TCLOSE_RESULTS):
+        return out
+    out['available'] = True
+    md = os.path.join(MOM_TCLOSE_RESULTS, 'performance_report.md')
+    out['perf'] = _parse_perf_md(md)
+    dp = os.path.join(MOM_TCLOSE_RESULTS, 'daily_positions.csv')
+    last_row = None
+    if os.path.exists(dp):
+        try:
+            rows = list(csv.DictReader(open(dp, encoding='utf-8-sig')))
+            for r in rows:
+                try:
+                    out['curve'][r['date']] = round(float(r['equity']), 2)
+                except Exception:
+                    pass
+            last_row = rows[-1] if rows else None
+        except Exception as e:
+            print(f'[momentum-tclose] 解析曲线失败: {e}')
+    tr = os.path.join(MOM_TCLOSE_RESULTS, 'trade_records.csv')
+    if os.path.exists(tr):
+        try:
+            rows = list(csv.DictReader(open(tr, encoding='utf-8-sig')))
+            rows.reverse()
+            for r in rows:
+                code = r.get('code', '')
+                out['trades'].append([
+                    r.get('signal_date', ''), r.get('exec_date', ''),
+                    r.get('action', ''), code, names.get(code, code),
+                    r.get('result', ''), r.get('detail', '')])
+        except Exception as e:
+            print(f'[momentum-tclose] 解析成交明细失败: {e}')
+    # 末日持仓反推（与基准/高开同口径）
+    if last_row:
+        code = (last_row.get('code') or '').strip()
+        try: eq = float(last_row.get('equity') or 0)
+        except Exception: eq = 0
+        try: sh = float(last_row.get('shares') or 0)
+        except Exception: sh = 0
+        if code and code != 'CASH':
+            buy_px = buy_date = buy_score = None
+            for t in reversed(out['trades']):
+                if t[2] == 'BUY_STOCK' and t[3] == code and t[5] == 'OK':
+                    m = _re.search(r'px=([\d.]+)', t[6])
+                    if m: buy_px = float(m.group(1))
+                    buy_date = t[1]  # T_close 档买入日期记信号日T
+                    ms = _re.search(r'score=([\d.]+)', t[6])
+                    if ms: buy_score = float(ms.group(1))
+                    break
+            out['holding'] = {'code': code, 'name': names.get(code, code),
+                              'date': last_row['date'], 'equity': round(eq, 2),
+                              'buyPx': buy_px, 'buyDate': buy_date,
+                              'buyScore': buy_score, 'shares': round(sh, 2),
+                              'state': last_row.get('state', '')}
+        else:
+            out['holding'] = {'code': 'CASH', 'name': '空仓（持币）',
+                              'date': last_row['date'], 'equity': round(eq, 2),
+                              'buyPx': None, 'shares': 0, 'state': last_row.get('state', '')}
+    sj = os.path.join(MOM_TCLOSE_RESULTS, 'tclose_summary.json')
+    if os.path.exists(sj):
+        try:
+            d = _json.load(open(sj, encoding='utf-8'))
+            out['name'] = d.get('name', out['name'])
+            out['mode'] = d.get('mode', 'T_close')
+            out['buys'] = d.get('buys', 0)
+        except Exception:
+            pass
+    # 无费绩效口径覆盖（curve={date:eq}）
+    try:
+        tc = [{'d': d, 'eq': eq} for d, eq in sorted((out.get('curve') or {}).items())]
+        out['perf'] = _apply_nofee_perf(out['perf'], tc, out['trades'])
+    except Exception as e:
+        print(f'[momentum-tclose] 无费绩效覆盖失败: {e}')
+    try:
+        out['stamp'] = _time.strftime('%Y-%m-%d %H:%M:%S',
+            _time.localtime(os.path.getmtime(md)))
     except Exception:
         pass
     return out
@@ -1313,6 +1402,8 @@ def load_momentum_results(names=None):
         pass
     # 高开1%过滤版对照数据
     out['gap1'] = load_gap1_results(names)
+    # 基准+T日收盘（前视理想）参考备用档（2026-12-18 加，与基准同源、含前视不可实盘）
+    out['tclose'] = load_tclose_results(names)
     # 买卖信号实时判定（纯展示层，由 live_signal.py 只读生成，不改回测口径）
     rps_data = os.path.normpath(os.path.join(MOM_RESULTS, '..', '..', 'etf_rps', 'data'))
     ls_path = os.path.join(rps_data, 'live_signals.json')
@@ -2953,18 +3044,22 @@ renderMomLive();
     {k:'1y',n:244,label:'近一年'},{k:'all',n:0,label:'全部'},
     {k:'custom',n:0,label:'自定义区间'},
   ];
-  let range='all', showGap=true;   // 基准版作为参照虚线默认叠加，主图=现役高开+拦截版
+  let range='all', showGap=true, showTC=false;   // 基准版参照虚线默认叠加；T_close参考档默认不叠加(用户可勾选)
   let customStart='', customEnd='';
   const benchSel2=new Set();
   if(curve.length){
     const tabsEl=document.getElementById('momRangeTabs');
     const hasGap=M.gap1&&M.gap1.available&&Object.keys(M.gap1.curve||{}).length>0;
+    const hasTC=M.tclose&&M.tclose.available&&Object.keys(M.tclose.curve||{}).length>0;
     const cFirst=curve[0].d, cLast=curve[curve.length-1].d;
     tabsEl.innerHTML=RANGES.map(r=>`<button data-r="${r.k}" class="${r.k==='all'?'on':''}">${r.label}</button>`).join('')+
       (hasGap?`<label style="margin-left:12px;font-size:12px;cursor:pointer;color:var(--muted)"><input type="checkbox" id="momGapToggle" checked style="vertical-align:middle"> 叠加基准版（参照）</label>`:'')+
+      (hasTC?`<label style="margin-left:10px;font-size:12px;cursor:pointer;color:var(--blue)"><input type="checkbox" id="momTCToggle" ${showTC?'checked':''} style="vertical-align:middle"> 叠加T日收盘(前视理想·蓝色点线)</label>`:'')+
       `<span class="custom-range" id="momCustom"><input type="date" id="momCS" value="${cFirst}" min="${cFirst}" max="${cLast}"><span style="color:var(--muted)">至</span><input type="date" id="momCE" value="${cLast}" min="${cFirst}" max="${cLast}"><button class="range-apply" id="momApply">应用</button><span id="momCustomMsg" style="color:var(--muted)"></span></span>`;
     const gt=document.getElementById('momGapToggle');
     if(gt)gt.onchange=()=>{showGap=gt.checked;renderCurve();};
+    const tct=document.getElementById('momTCToggle');
+    if(tct)tct.onchange=()=>{showTC=tct.checked;renderCurve();};
     tabsEl.querySelectorAll('button[data-r]').forEach(b=>b.onclick=()=>{
       range=b.dataset.r;
       tabsEl.querySelectorAll('button[data-r]').forEach(x=>x.classList.toggle('on',x===b));
@@ -3040,6 +3135,14 @@ renderMomLive();
     return buildNoFeeCurve(arr,(M.gap1&&M.gap1.trades)||[]);
   })();
   const gapNoFeeMap={};gapNoFeeCurve.forEach(p=>{gapNoFeeMap[p.d]=p.eq;});
+  // T_close 参考档无费曲线（同算法，蓝色点线叠加；买入价=信号日T收盘，含前视不可实盘）
+  const tcNoFeeCurve=(()=>{
+    const tm=M.tclose&&M.tclose.curve;
+    if(!tm||!Object.keys(tm).length)return [];
+    const arr=Object.keys(tm).sort().map(d=>({d:d,eq:tm[d]}));
+    return buildNoFeeCurve(arr,(M.tclose&&M.tclose.trades)||[]);
+  })();
+  const tcNoFeeMap={};tcNoFeeCurve.forEach(p=>{tcNoFeeMap[p.d]=p.eq;});
   function renderCurve(){
     // 现役=高开+拦截版走主图(红实线)；基准版退为叠加参照(蓝虚线)。仅本函数内局部互换，
     //   交易明细仍按各自版本引用原始 noFeeCurve/gapNoFeeCurve，不受影响。
@@ -3064,7 +3167,15 @@ renderMomLive();
     }
     const hasGap=gvals.filter(v=>v!=null).length>1;
     // 统一 Y 轴范围：策略 + 指数 + 高开版
+    // T_close 参考档叠加（蓝色点线，同日期对齐、各自起点归一）
+    let tcvals=[];
+    if(showTC&&tcNoFeeCurve.length){
+      const tbase=tcNoFeeMap[seg[0].d];
+      tcvals=seg.map(p=>(tcNoFeeMap[p.d]!=null&&tbase)?tcNoFeeMap[p.d]/tbase:null);
+    }
+    const hasTCvals=tcvals.filter(v=>v!=null).length>1;
     const all=vals.slice();
+    if(hasTCvals)all.push(...tcvals.filter(v=>v!=null));
     bSeries.forEach(b=>all.push(...b.vals));
     if(hasGap)all.push(...gvals.filter(v=>v!=null));
     const lo=Math.min(...all),hi=Math.max(...all),rng=hi-lo||1;
@@ -3077,6 +3188,7 @@ renderMomLive();
     const endVals=[{v:vals[vals.length-1],c:'var(--red)',t:'高开+拦截(现役)'}];
     bSeries.forEach(b=>endVals.push({v:b.vals[b.vals.length-1],c:b.color,t:b.name}));
     if(hasEwGap())endVals.push({v:gvals.filter(v=>v!=null).pop(),c:'var(--blue)',t:'基准(参照)'});
+    if(hasTCvals)endVals.push({v:tcvals.filter(v=>v!=null).pop(),c:'var(--blue)',t:'T日收盘(前视理想)'});
     let prevY=-99;
     const endLabels=endVals.slice().sort((a,b)=>Y(a.v)-Y(b.v)).map(o=>{
       let y=Y(o.v);if(y-prevY<13)y=prevY+13;prevY=y;
@@ -3090,11 +3202,13 @@ renderMomLive();
     const cum=(vals[vals.length-1]-1)*100;
     let pk=1,mdd=0;for(const v of vals){pk=Math.max(pk,v);mdd=Math.min(mdd,v/pk-1);}
     const gapStat=hasEwGap()?`<span>基准版(参照) <b style="color:var(--blue)">${((gvals.filter(v=>v!=null).pop()-1)*100)>0?'+':''}${fmt2((gvals.filter(v=>v!=null).pop()-1)*100)}%</b> <span style="color:var(--muted)">(虚线)</span></span>`:'';
+    const tcStat=hasTCvals?`<span>T日收盘(前视理想·参考) <b style="color:var(--blue)">${((tcvals.filter(v=>v!=null).pop()-1)*100)>0?'+':''}${fmt2((tcvals.filter(v=>v!=null).pop()-1)*100)}%</b> <span style="color:var(--muted)">(点线·不可实盘)</span></span>`:'';
     const svg=`<svg class="curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
       <line x1="${PAD}" y1="${MAIN_H-PAD}" x2="${X(seg.length-1)}" y2="${MAIN_H-PAD}" stroke="var(--line)"/>
       <line x1="${PAD}" y1="${y1}" x2="${X(seg.length-1)}" y2="${y1}" stroke="var(--muted)" stroke-dasharray="3 3" opacity="0.5"/>
       ${benchPts.map((p,i)=>`<polyline points="${p}" fill="none" stroke="${bSeries[i].color}" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.85"/>`).join('')}
       ${gpts?`<polyline points="${gpts}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-dasharray="5 3"/>`:''}
+      ${hasTCvals?`<polyline points="${tcvals.map((v,i)=>v!=null?`${X(i)},${Y(v)}`:'').filter(Boolean).join(' ')}" fill="none" stroke="var(--blue)" stroke-width="1.8" stroke-dasharray="2 3"/>`:''}
       <polyline points="${pts}" fill="none" stroke="var(--red)" stroke-width="2"/>
       ${endDots}${endLabels}
     </svg>`;
@@ -3114,7 +3228,7 @@ renderMomLive();
           return `<span style="color:${b.color}">${b.name} <b>${r>0?'+':''}${fmt2(r)}%</b></span> · <span>策略超额 <b class="${cls(cum-r)}">${cum-r>0?'+':''}${fmt2(cum-r)}</b></span>`;
         }).join('　')}
       </div>`:'';
-    const stat=`<div class="statline"><span>区间 <b>${sD} ~ ${eD}</b></span><span>区间收益 <b class="${cls(cum)}">${cum>0?'+':''}${fmt2(cum)}%</b></span><span>最大回撤 <b class="down">${fmt2(mdd*100)}%</b></span><span>轮次 <b>${closed.length}</b></span><span>胜率 <b>${fmt(winRate)}%</b></span><span>平均持仓 <b>${fmt(avgDays)}天</b></span>${gapStat}</div>`;
+    const stat=`<div class="statline"><span>区间 <b>${sD} ~ ${eD}</b></span><span>区间收益 <b class="${cls(cum)}">${cum>0?'+':''}${fmt2(cum)}%</b></span><span>最大回撤 <b class="down">${fmt2(mdd*100)}%</b></span><span>轮次 <b>${closed.length}</b></span><span>胜率 <b>${fmt(winRate)}%</b></span><span>平均持仓 <b>${fmt(avgDays)}天</b></span>${gapStat}${tcStat}</div>`;
     el.innerHTML=svg+stat+benchBlock;
   }
   buildBenchSelector('momBench',benchSel2,renderCurve);
@@ -3123,6 +3237,7 @@ renderMomLive();
   // ---- 交易明细：BUY/SELL 配对成轮次卡片（基准版 / 高开1%版切换，与 RPS 轮动明细同格式）----
   const pick=(s,k)=>{const m=(s||'').match(new RegExp(k+'=([^ ]+)'));return m?m[1]:'';};
   const gapAvail=!!(M.gap1&&M.gap1.trades&&M.gap1.trades.length);
+  const tcAvail=!!(M.tclose&&M.tclose.trades&&M.tclose.trades.length);
   let momTradeMode=gapAvail?'gap':'base';   // 现役默认高开版；无高开数据时回退基准
   const buildRounds=(trades)=>{
     const okN=trades.filter(t=>t[5]==='OK').length;
@@ -3155,7 +3270,8 @@ renderMomLive();
   };
   const renderMomTrades=()=>{
     const isGap=momTradeMode==='gap'&&gapAvail;
-    const allTrades=isGap?M.gap1.trades:(M.trades||[]);
+    const isTC=momTradeMode==='tc'&&tcAvail;
+    const allTrades=isTC?M.tclose.trades:(isGap?M.gap1.trades:(M.trades||[]));
     // 【2026-12-12 v2】先用全量成交配对成轮次（绝不拆散买入/卖出），再按"卖出日落在区间内"筛选轮次。
     //   旧版按成交日 t[1] 过滤会拆散跨区间轮次：区间前买入、区间内卖出的那笔（如588170 +47.86%）整轮丢失，
     //   导致明细与曲线收益对不上。新版保留跨区间轮次，并额外标注"区间内收益"。
@@ -3163,7 +3279,7 @@ renderMomLive();
     const {rounds:allRounds,okN}=buildRounds(allTrades);
     let rounds=allRounds, rangeNote='';
     // 无费曲线按日期取权益（区间内收益/浮盈用它算，与净值曲线同口径）
-    const nf=isGap?gapNoFeeCurve:noFeeCurve;
+    const nf=isTC?tcNoFeeCurve:(isGap?gapNoFeeCurve:noFeeCurve);
     const eqAt=d=>{let v=null;for(const p of nf){if(p.d<=d)v=p.eq;else break;}return v;};
     if(bounds){
       // 区间末持仓口径（与 RPS 轮动一致）：买入<=区间末 且（卖出在区间末之后 或 全量仍未平仓）→ 区间末仍持有。
@@ -3196,7 +3312,9 @@ renderMomLive();
       rounds.forEach(r=>{r.viewHolding=!r.selling;});
     }
 
-    const verBadge=isGap
+    const verBadge=isTC
+      ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:var(--blue);color:#fff">T日收盘(前视理想)</span>`
+      : isGap
       ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:var(--gold);color:#fff">高开+拦截版</span>`
       : `<span class="tag" style="font-size:10px;padding:2px 7px">基准版</span>`;
     const cards=rounds.slice(0,24).map(r=>{
@@ -3220,12 +3338,12 @@ renderMomLive();
         ? `<span style="font-size:10px;color:var(--muted);margin-left:6px">区间内 <b class="${cls(r.rangeRet)}">${r.rangeRet>0?'+':''}${fmt(r.rangeRet)}%</b>（整轮跨区间）</span>`:'';
       const pxrow=holding
         ? `<div class="pxrow">
-            <span class="px">买入 <b>${r.buy}</b> @ <b>${r.buyPx||'—'}</b><span style="font-size:10px;color:var(--muted)"> T+1开盘原价</span></span>
+            <span class="px">买入 <b>${r.buy}</b> @ <b>${r.buyPx||'—'}</b>${isTC?'<span style="font-size:10px;color:var(--blue)"> 信号日T收盘原价·前视</span>':'<span style="font-size:10px;color:var(--muted)"> T+1开盘原价</span>'}</span>
             <span class="px">现价 <b>${r.lastPx||'—'}</b></span>
             <span class="px">持有 <b>${r.holdDays!=null?r.holdDays:'—'}</b> 个交易日</span>
           </div>`
         : `<div class="pxrow">
-            <span class="px">买入 <b>${r.buy}</b> @ <b>${r.buyPx||'—'}</b><span style="font-size:10px;color:var(--muted)"> T+1开盘原价</span></span>
+            <span class="px">买入 <b>${r.buy}</b> @ <b>${r.buyPx||'—'}</b>${isTC?'<span style="font-size:10px;color:var(--blue)"> 信号日T收盘原价·前视</span>':'<span style="font-size:10px;color:var(--muted)"> T+1开盘原价</span>'}</span>
             <span class="px">卖出 <b>${r.sell||'—'}</b> @ <b>${r.sellPx||'—'}</b><span style="font-size:10px;color:var(--muted)"> 当日收盘原价</span></span>
             <span class="px">持有 <b>${r.hold||'—'}</b> 天</span>
             <span class="px">卖出原因 <b style="color:${String(r.reason).includes('止损')?'var(--green)':'var(--blue)'}">${r.reason||'—'}</b></span>
@@ -3252,17 +3370,19 @@ renderMomLive();
     }
     document.getElementById('momTrades').innerHTML=(cards||'<div class="note">暂无成交轮次</div>')+
       skipBlock+(rounds.length>24?`<div class="note">共 ${rounds.length} 轮，仅展示最近 24 轮</div>`:'');
-    const verTxt=isGap?'高开1% + 前10日涨幅>15%拦截版（双重防追高：买入日开盘高开>1%放弃；或T日选中候选前10涨幅>15%信号作废）':'基准版（不设高开过滤、不设涨幅拦截）';
+    const verTxt=isTC?'基准+T日收盘（前视理想·参考备用，含前视不可实盘：买入价=信号日T收盘、买入日期也记信号日T，其余规则同基准版）':isGap?'高开1% + 前10日涨幅>15%拦截版（双重防追高：买入日开盘高开>1%放弃；或T日选中候选前10涨幅>15%信号作废）':'基准版（不设高开过滤、不设涨幅拦截）';
     document.getElementById('momTradesNote').innerHTML=`当前显示：<b>${verTxt}</b>${rangeNote} · 共 ${rounds.length} 轮（买入→卖出配对，最新在前），其中已完成 ${rounds.filter(r=>!r.viewHolding).length} 轮、区间末持有 ${rounds.filter(r=>r.viewHolding).length} 轮。`+
       `明细口径：<b>买入信号</b>=T日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=T+1开盘（信号日与成交日为相邻两个交易日，不要混为一天）；<b>卖出成交</b>=平仓条件触发当日收盘价（与信号日同一天，非T+1；2026-12-12起与RPS轮动一致）；<b>卖出原因</b>=7条平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 风控6止损 / 风控7移动止盈）。`+
-      `<b>收益</b>=无费口径整轮收益（无滑点卖原价÷无滑点买原价−1，已剔除滑点，与页面展示的买入/卖出价自洽；如513290显示+1.27%）；<b>买入/卖出价</b>=无滑点原价（如收盘1.996而非含滑点1.9950）。区间明细按<b>卖出日</b>筛选（跨区间买入的轮次也会列出并标注"区间内收益"=区间起点权益→卖出日权益，与曲线同口径）；<b>持有中</b>浮盈/现价=区间末真实个券收盘价算（非账户权益口径）。全部成交 ${allTrades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`;
+      `<b>收益</b>=无费口径整轮收益（无滑点卖原价÷无滑点买原价−1，已剔除滑点，与页面展示的买入/卖出价自洽；如513290显示+1.27%）；<b>买入/卖出价</b>=无滑点原价（如收盘1.996而非含滑点1.9950）。区间明细按<b>卖出日</b>筛选（跨区间买入的轮次也会列出并标注"区间内收益"=区间起点权益→卖出日权益，与曲线同口径）；<b>持有中</b>浮盈/现价=区间末真实个券收盘价算（非账户权益口径）。全部成交 ${allTrades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`+
+      (isTC?`<br><b style="color:var(--blue)">参考档说明</b>：本档买入价=信号日 T 收盘价、买入日期也记为信号日 T（假设约14:55出信号即按收盘成交，<b>含前视、仅理论上限参考、不可实盘</b>）；卖出/平仓规则与基准版完全相同，现役口径仍为 T+1 开盘买。`:'');
   };
   const mtTabs=document.getElementById('momTradeTabs');
   // 交易明细版本切换：基准版 + 高开+拦截版（2026-12-13 用户要求加回基准版对照）
-  if(gapAvail){
+  if(gapAvail||tcAvail){
     mtTabs.style.display='';
     mtTabs.innerHTML=`<button data-mm="base" class="${momTradeMode==='base'?'on':''}">基准版</button>`+
-      `<button data-mm="gap" class="${momTradeMode==='gap'?'on':''}">高开+拦截版（现役）</button>`;
+      `<button data-mm="gap" class="${momTradeMode==='gap'?'on':''}">高开+拦截版（现役）</button>`+
+      (tcAvail?`<button data-mm="tc" class="${momTradeMode==='tc'?'on':''}">基准+T日收盘（前视理想）</button>`:'');
     Array.from(mtTabs.querySelectorAll('button')).forEach(b=>{
       b.onclick=()=>{ momTradeMode=b.dataset.mm;
         Array.from(mtTabs.querySelectorAll('button')).forEach(x=>x.classList.toggle('on',x===b));

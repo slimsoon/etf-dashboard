@@ -89,7 +89,8 @@ jobs:
           git add -f \
             etf_rps/data/*.json \
             etf_momentum_rotation/results/*.json \
-            etf_momentum_rotation/results_gap1/*.json
+            etf_momentum_rotation/results_gap1/*.json \
+            etf_momentum_rotation/results_tclose/*.json
           if git diff --cached --quiet; then
             echo "数据无变化，跳过提交"
           else
