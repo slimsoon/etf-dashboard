@@ -16,7 +16,7 @@ LONG_CACHE = os.path.join(DATA, 'kline_long.json')
 HIST_RPS = os.path.join(DATA, 'rps_history.json')   # 逐日RPS截面(回测基础)
 REPLAY_CACHE = os.path.join(DATA, 'replay_cache.json')
 REPLAY_GAP_CACHE = os.path.join(DATA, 'replay_gap_cache.json')  # 高开过滤版
-REPLAY_Q2_CACHE = os.path.join(DATA, 'replay_q2_cache.json')  # 基准+拦截+连续2日版(看板叠加档)
+REPLAY_TCLOSE_CACHE = os.path.join(DATA, 'replay_tclose_cache.json')  # 基准+T日收盘(前视理想)档(看板叠加备用档)
 GAP_LIMIT = 1.0  # 买入日高开超过前收盘 1% 则放弃该信号
 EQWEIGHT_CACHE = os.path.join(DATA, 'eqweight_cache.json')  # ETF池等权净值曲线
 NAV_CACHE = os.path.join(DATA, 'nav_all.json')  # 全池历史单位净值(高溢价过滤)
@@ -378,7 +378,7 @@ def nav_premium(code, date, px):
     return (px / nav - 1) * 100 if nav > 0 else None
 
 
-def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None, trend_data=None, run10_limit=0, rank_exit_need=0):
+def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None, trend_data=None, run10_limit=0, rank_exit_need=0, buy_px_mode='T1_open'):
     """轮动策略: 买RPS20>95 & RPS60>80 & 连续3日进RPS20前5; 卖回撤6%或跌破MA20
     候选排序=趋势分(原站口径): RPS20×连续(RPS20>=90)天数 + RPS20×连续前10天数×0.5
     gap_limit>0 时, 买入日高开超过前收盘 gap_limit% 则放弃信号(T+1防追高)
@@ -430,11 +430,25 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
         high = snap.get('high', {})
         prev_px = snapshots[i - 1]['px'] if i > 0 else {}
 
-        # --- 待买入单: T+1开盘价成交(信号T日收盘确认, 次日开盘买入), 从避险切回 ---
+        # --- 待买入单: 成交价按 buy_px_mode 取(默认T1_open=现役口径), 从避险切回 ---
+        # buy_px_mode: T1_open(T+1开盘,现役) / T1_close(T+1收盘) /
+        #              T1_ohlc(T+1均价(O+H+L+C)/4) / T_close(T日信号收盘,含前视,仅理论上限)
+        # 只改买入价格来源, 信号判定/卖出/T+1执行时点/高开拦截阈值口径均不变。
         open_px = snap.get('open', {})
+        low_px = snap.get('low', {})
         if pending and not holding:
             c = pending['code']
-            px = open_px.get(c) or price.get(c)   # 优先开盘价, 缺失退回收盘
+            if buy_px_mode == 'T1_close':
+                px = price.get(c) or open_px.get(c)          # T+1当日收盘
+            elif buy_px_mode == 'T1_ohlc':
+                _o, _h, _l, _c = open_px.get(c), high.get(c), low_px.get(c), price.get(c)
+                _v = [x for x in (_o, _h, _l, _c) if x]
+                px = sum(_v) / len(_v) if len(_v) == 4 else (open_px.get(c) or price.get(c))
+            elif buy_px_mode == 'T_close':
+                # T日信号收盘价 = 执行日(i)的前一交易日收盘; 含前视,仅理论上限
+                px = (snapshots[i-1]['px'].get(c) if i > 0 else None) or open_px.get(c) or price.get(c)
+            else:
+                px = open_px.get(c) or price.get(c)           # T1_open 现役默认
             gap_pct = 0.0
             pc = prev_px.get(c)
             if px and pc:
@@ -696,6 +710,9 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                      + '空仓期持币观望'),
         'selectRule': '趋势分 = RPS20×连续(RPS20≥90)天数 + RPS20×连续前10天数×0.5',
         'gapLimit': gap_limit,
+        'buyPxMode': buy_px_mode,
+        'buyPxLabel': {'T1_open': 'T+1开盘价', 'T1_close': 'T+1收盘价',
+                       'T1_ohlc': 'T+1均价', 'T_close': 'T日收盘价(前视理想)'}.get(buy_px_mode, buy_px_mode),
         'skippedGaps': list(reversed(skipped_gaps)),
         'premiumThreshold': PREMIUM_THRESHOLD,
         'premiumFiltered': list(reversed(premium_filtered)),
@@ -857,17 +874,18 @@ def main():
     print(f'[replay-gap>{GAP_LIMIT}%] {replay_gap["rounds"]}轮 | 累计{replay_gap["cumulative"]}% | '
           f'回撤{replay_gap["maxDrawdown"]}% | 规避高开{len(replay_gap["skippedGaps"])}次 | '
           f'run10拦截{replay_gap["run10BlockedCount"]}次')
-    # 基准+拦截+连续2日版: 同一份 names/snaps/trend_data 直接生成(看板叠加档)。
-    # 与基准版同源, 差异仅来自"排名连续2日跌出前3卖出换可下单第一"; 无需联网二次取名称,
-    # 避免独立脚本复刻校验因名称抖动静默ABORT。CI 7步与本地一键更新的第1步即自动产出。
-    replay_q2 = build_replay(snaps, names, codes, trend_data=trend_data,
-                             run10_limit=RUN10_LIMIT, rank_exit_need=2)
-    print(f'[replay-q2 连续2日] {replay_q2["rounds"]}轮 | 累计{replay_q2["cumulative"]}% | '
-          f'回撤{replay_q2["maxDrawdown"]}% | 排名卖出{replay_q2["rankExitCount"]}次')
+    # 基准+T日收盘(前视理想)档: 同一份 names/snaps/trend_data 直接生成(看板叠加备用档)。
+    # 与基准版同源, 差异仅来自买入价=信号日(T日)收盘价(假设14:55左右出信号即按收盘价成交,
+    # 属前视理想口径、只作理论上限参考, 不可实盘)。无高开过滤、无排名卖出。
+    # 无需联网二次取名称, 避免独立脚本复刻校验因名称抖动静默ABORT。CI 7步与本地一键更新的第1步即自动产出。
+    replay_tclose = build_replay(snaps, names, codes, trend_data=trend_data,
+                                 run10_limit=RUN10_LIMIT, buy_px_mode='T_close')
+    print(f'[replay-tclose 前视理想] {replay_tclose["rounds"]}轮 | 累计{replay_tclose["cumulative"]}% | '
+          f'回撤{replay_tclose["maxDrawdown"]}% | T日收盘买(前视)')
     # ETF 池等权净值曲线, 注入三版供对比
     eqw = build_eqweight(snaps)
     for rp, path in [(replay, REPLAY_CACHE), (replay_gap, REPLAY_GAP_CACHE),
-                     (replay_q2, REPLAY_Q2_CACHE)]:
+                     (replay_tclose, REPLAY_TCLOSE_CACHE)]:
         rp['eqWeight'] = eqw['curve']
         json.dump(rp, open(path, 'w', encoding='utf-8'), ensure_ascii=False)
     print(f'[eqweight] {eqw["count"]}日 | 期末净值{eqw["curve"][-1]["eq"]}')

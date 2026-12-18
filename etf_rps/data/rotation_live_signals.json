@@ -1,117 +1,74 @@
 {
- "date": "2026-12-18",
- "generatedAt": "2026-12-18 21:28:03",
- "holding": {
-  "code": "515650",
-  "name": "消费50ETF富国",
-  "buy": "2026-11-05",
-  "buyPx": 1.125,
-  "lastPx": 1.198,
-  "peak": 1.215,
-  "retPct": 6.49,
-  "ddPct": 1.4,
-  "ma20": 1.1765,
-  "t0": false,
-  "canSell": true
- },
- "buy": {
-  "code": "159530",
-  "name": "机器人ETF易方达",
-  "rank": 1,
-  "r20": 99.1,
-  "r60": 84.8,
-  "streak5": 4,
-  "score": 594.6,
-  "premium": -0.06,
-  "leadDays": 2,
-  "runup10": 6.62,
-  "run10Blocked": false,
-  "run10Limit": 15.0,
-  "allPass": true,
-  "isPending": false,
-  "isHolding": true,
-  "verdict": "无新买入信号 · 当前持仓，卖出后才切换",
-  "checks": [
-   {
-    "k": "RPS20 > 95",
-    "pass": true,
-    "cur": "99.1",
-    "thr": ">95"
-   },
-   {
-    "k": "RPS60 > 80",
-    "pass": true,
-    "cur": "84.8",
-    "thr": ">80"
-   },
-   {
-    "k": "连续3日进RPS20前5",
-    "pass": true,
-    "cur": "4天",
-    "thr": "≥3天"
-   },
-   {
-    "k": "趋势分最高 / 溢价顺延",
-    "pass": true,
-    "cur": "第1名 · 分594.6",
-    "thr": "第1名"
-   },
-   {
-    "k": "溢价 ≤ 5%",
-    "pass": true,
-    "cur": "-0.06%",
-    "thr": "≤5%"
-   },
-   {
-    "k": "前10日涨幅 ≤ 15%(防追高)",
-    "pass": true,
-    "cur": "+6.62%",
-    "thr": "≤15%"
-   },
-   {
-    "k": "执行时点",
-    "pass": true,
-    "cur": "待收盘确认",
-    "thr": "T日确认→T+1开盘"
-   }
-  ],
-  "filtered": []
- },
- "sells": [
-  {
-   "id": "回撤6%",
-   "name": "持仓期最高价回撤 ≥ 6%",
-   "switched": true,
-   "streak": 0,
-   "need": 0,
-   "triggered": false,
-   "distPct": 4.6,
-   "cur": "回撤 1.40%",
-   "thr": "≥ 6%",
-   "distText": "还需回落 4.60%（峰值 1.215）"
+  "date": "2026-12-16",
+  "generatedAt": "2026-12-16 18:40:03",
+  "holding": {
+    "code": "515650",
+    "name": "消费50ETF富国",
+    "buy": "2026-11-05",
+    "buyPx": 1.125,
+    "lastPx": 1.192,
+    "peak": 1.215,
+    "retPct": 5.96,
+    "ddPct": 1.89,
+    "ma20": 1.1738,
+    "t0": false,
+    "canSell": true
   },
-  {
-   "id": "跌破MA20",
-   "name": "收盘价 < MA20",
-   "switched": true,
-   "streak": 0,
-   "need": 0,
-   "triggered": false,
-   "distPct": 1.8,
-   "cur": "1.198",
-   "thr": "MA20=1.1765",
-   "distText": "还需跌 1.80% 破 MA20"
+  "buy": {
+    "code": null,
+    "name": "",
+    "rank": null,
+    "r20": 0,
+    "r60": 0,
+    "streak5": 0,
+    "score": 0,
+    "premium": null,
+    "leadDays": 0,
+    "runup10": null,
+    "run10Blocked": false,
+    "run10Limit": 15.0,
+    "allPass": false,
+    "isPending": false,
+    "isHolding": true,
+    "verdict": "无合格买入候选",
+    "checks": [],
+    "filtered": []
+  },
+  "sells": [
+    {
+      "id": "回撤6%",
+      "name": "持仓期最高价回撤 ≥ 6%",
+      "switched": true,
+      "streak": 0,
+      "need": 0,
+      "triggered": false,
+      "distPct": 4.11,
+      "cur": "回撤 1.89%",
+      "thr": "≥ 6%",
+      "distText": "还需回落 4.11%（峰值 1.215）"
+    },
+    {
+      "id": "跌破MA20",
+      "name": "收盘价 < MA20",
+      "switched": true,
+      "streak": 0,
+      "need": 0,
+      "triggered": false,
+      "distPct": 1.53,
+      "cur": "1.192",
+      "thr": "MA20=1.1738",
+      "distText": "还需跌 1.53% 破 MA20"
+    }
+  ],
+  "anyTriggered": false,
+  "params": {
+    "r20Min": 95,
+    "r60Min": 80,
+    "streak5": 3,
+    "premium": 5.0,
+    "ddLimit": 6.0,
+    "maPeriod": 20,
+    "switch": "卖出后才切换",
+    "run10Limit": 15.0
   }
- ],
- "anyTriggered": false,
- "params": {
-  "r20Min": 95,
-  "r60Min": 80,
-  "streak5": 3,
-  "premium": 5.0,
-  "ddLimit": 6.0,
-  "maPeriod": 20,
-  "switch": "卖出后才切换",
-  "run10Limit": 15.0
- }
 }
