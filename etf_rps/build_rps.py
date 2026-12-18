@@ -2641,7 +2641,7 @@ renderRotLive();
       <b style="color:var(--blue)">参考备用档（蓝色点线）= 基准+T日收盘（前视理想）</b> ·
       <span>区间收益 <b class="${cls(cumTC)}">${cumTC>0?'+':''}${fmt(cumTC)}%</b></span> ·
       <span>较基准版（${fmt(cum)}%）${cumTC-cum>=0?'+':''}${fmt(cumTC-cum)} 百分点</span>
-      <span style="color:var(--muted)">· 买入价=信号日T日收盘（假设约14:55出信号即按收盘价成交，含前视、仅理论上限、不可实盘）；买入模式 ${RT.buyPxLabel||'T_close'}、无高开过滤/排名卖出。同日期对齐、各自起点归一</span>
+      <span style="color:var(--muted)">· 买入价=信号日T日收盘、买入日期也记为信号日T（假设约14:55出信号即按收盘价成交，含前视、仅理论上限、不可实盘）；买入模式 ${RT.buyPxLabel||'T_close'}、无高开过滤/排名卖出。同日期对齐、各自起点归一</span>
     </div>`:'';
   const gapBlock=(R.gapLimit&&R.skippedGaps&&R.skippedGaps.length)?
     `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:9px 12px;margin:10px 0;font-size:12px">

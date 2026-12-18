@@ -459,10 +459,13 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                                      'gap': round(gap_pct, 2),
                                      'sigDate': pending['sig'].get('sigDate', '')})
             if px and not skipped_gap:
+                # T_close(前视理想)档: 买入价=信号日T收盘, 成交日也必须显示T(信号日), 不能挂T+1执行日;
+                # 其余档(T1_open/T1_close/T1_ohlc)仍按T+1执行日记买入日。仅改展示字段, 不动holding['i'](收益/T+1约束)。
+                buy_date = (pending['sig'].get('sigDate') if buy_px_mode == 'T_close' else None) or date
                 switches.append({'date': date, 'from': '现金', 'to': c,
                                  'name': names.get(c, c), 'type': '买入股票ETF'})
                 t0flag = is_t0(c, names.get(c, c))
-                holding = {'code': c, 'name': names.get(c, c), 'buy': date,
+                holding = {'code': c, 'name': names.get(c, c), 'buy': buy_date,
                            'buy_px': px, 'peak': max(px, high.get(c, px)),
                            'i': i, 't0': t0flag, 'status': '持有中',
                            'gapPct': round(gap_pct, 2)}
