@@ -29,6 +29,13 @@ def main():
     print('[root]', ROOT, flush=True)
     print('[py]', PY, flush=True)
 
+    # 0 增量补净值: 保证回测闸门(溢价≤5%)用的单位净值不过期。
+    #   脚本直连优先(海外runner无本地代理), --apply 落盘并先备份; 失败不阻断主流程。
+    try:
+        run([PY, 'update_nav_latest.py', '--apply'], cwd=ETFRPS)
+    except SystemExit:
+        print('[WARN] 净值增量更新失败, 沿用上次缓存继续(溢价闸门可能滞后)', flush=True)
+
     # 1 engine_v2: 抓数 + 长历史截面 + replay + 归档
     run([PY, 'engine_v2.py'], cwd=ETFRPS)
     # 2 RPS轮动实时判定

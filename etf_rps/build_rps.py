@@ -89,6 +89,47 @@ def fetch_names(codes):
                 names[code] = name
     return names
 
+def fetch_iopv(codes, batch=70):
+    """批量拉取 ETF 的 IOPV 实时估值溢价(腾讯行情 qt.gtimg.cn, GBK)。
+    字段索引: f[3]=现价, f[77]=IOPV溢价率%(现价/IOPV-1), f[78]=IOPV, f[81]=昨单位净值。
+    返回 {code: {'px':现价,'iopv':IOPV,'prem':IOPV溢价%,'nav':昨净值}}; 失败标的留空(前端回退单位净值口径)。
+    IOPV 盘中每15秒更新、收盘后定格为当日估值; 用于实盘展示层提醒, 不参与回测闸门(回测仍用单位净值)。
+    """
+    syms = [('sh' if c[0] == '5' else 'sz') + c for c in codes]
+    out = {}
+    for i in range(0, len(syms), batch):
+        chunk = syms[i:i + batch]
+        try:
+            raw = fetch_text('https://qt.gtimg.cn/q=' + ','.join(chunk), 'gbk')
+        except Exception as e:
+            print('  [warn] IOPV批次失败:', e)
+            continue
+        for line in raw.strip().split(';'):
+            if '=' not in line or '"' not in line:
+                continue
+            v = line.split('"', 2)
+            if len(v) < 2:
+                continue
+            f = v[1].split('~')
+            if len(f) < 82:
+                continue
+            code = f[2]
+            def _flt(idx):
+                try:
+                    x = float(f[idx])
+                    return x if x > 0 else None
+                except (ValueError, IndexError):
+                    return None
+            px, iopv, prem, nav = _flt(3), _flt(78), None, _flt(81)
+            try:
+                pv = float(f[77])
+                prem = pv  # 字段77带正负, 可正可负
+            except (ValueError, IndexError):
+                prem = None
+            if px is not None or iopv is not None:
+                out[code] = {'px': px, 'iopv': iopv, 'prem': prem, 'nav': nav}
+    return out
+
 def fetch_kline(code, limit=300):
     sym = ('sh' if code[0] == '5' else 'sz') + code
     url = f'https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,{limit},qfq'
@@ -578,6 +619,16 @@ def main():
         payload['navDate'] = max(_navdates) if _navdates else None
     except Exception:
         payload['navDate'] = None
+    # IOPV 快照(收盘定格): 供买入信号卡/明日候选表/实时判定区展示「实时溢价」提醒。
+    # 仅展示层; 回测闸门 premium 仍用单位净值(nav_all.json), 口径不变。
+    try:
+        _iopv_map = fetch_iopv(codes)
+        payload['iopvMap'] = _iopv_map
+        _hit = sum(1 for v in _iopv_map.values() if v.get('prem') is not None)
+        print(f'  [IOPV] 抓取 {len(_iopv_map)}/{len(codes)} 只, 溢价字段有效 {_hit} 只')
+    except Exception as _e:
+        print('  [warn] IOPV 快照失败(前端刷新可回退):', _e)
+        payload['iopvMap'] = {}
     # 注入回测/归档数据
     replay_path = os.path.join(DATA, 'replay_cache.json')
     rps_hist_path = os.path.join(DATA, 'rps_history.json')
@@ -1332,7 +1383,7 @@ tr:hover td{background:#fafafa}
 .up{color:var(--red);font-weight:800}.down{color:var(--green);font-weight:800}
 .code{color:var(--muted);font-size:11px}
 .sig{padding:2px 7px;border-radius:5px;font-size:11px;font-weight:800}
-.sig-建仓{background:#fef2f2;color:var(--red)}.sig-观察{background:#fffbeb;color:var(--gold)}.sig-回避{background:#f4f4f5;color:var(--muted)}
+.sig-建仓{background:#fef2f2;color:var(--red)}.sig-观察{background:#fffbeb;color:var(--gold)}.sig-回避{background:#f4f4f5;color:var(--muted)}.sig-作废{background:#7f1d1d;color:#fff}
 .note{color:var(--muted);font-size:11px;line-height:1.6;margin-top:10px}
 /* ===== ETF 强度榜 · 仿 yaodong 设计系统 ===== */
 .rank-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
@@ -1536,6 +1587,8 @@ tr:hover td{background:#fafafa}
 .live-banner{background:linear-gradient(90deg,#fff7ed,#fffbeb);border:1px solid #fed7aa;border-radius:10px;padding:10px 13px;font-size:12px;line-height:1.7;margin-bottom:14px;color:#92400e}
 .live-banner b{color:#b45309}
 .live-banner .lv-date{float:right;font-weight:800;color:#78350f}
+.iopv-alert{background:linear-gradient(90deg,#fef2f2,#fff1f2);border:1px solid #fecaca;border-left:4px solid #dc2626;border-radius:9px;padding:10px 13px;font-size:12px;line-height:1.7;margin-bottom:13px;color:#991b1b}
+.iopv-alert b{color:#b91c1c}
 .live-sec-title{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin:16px 0 10px;color:var(--ink)}
 .live-sec-title .live-dot{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px rgba(239,68,68,.12)}
 .live-sec-title .live-sub{font-size:11px;color:var(--muted);font-weight:500}
@@ -1815,6 +1868,33 @@ const SRCSNAP='<span class="src-tag src-snap">收盘快照</span>';
 const SRCMIX='<span class="src-tag src-mix">峰值收盘·回撤实时</span>';
 const numOf=(re,txt)=>{const m=String(txt==null?'':txt).match(re);return m?parseFloat(m[1]):null;};
 const livePxOf=(code)=>{const q=RT[code];const p=q?parseFloat(q.px):NaN;return (isFinite(p)&&p>0)?p:null;};
+// IOPV 实时溢价读取: 实时刷新值优先, 回退收盘 IOPV 快照。返回 {prem,iopv,live} 或 null。
+const iopvOf=(code)=>{
+  const q=RT[code];
+  if(q&&q.prem!=null&&isFinite(q.prem)) return {prem:q.prem,iopv:q.iopv,live:true};
+  const s=(D.iopvMap||{})[code];
+  if(s&&s.prem!=null&&isFinite(s.prem)) return {prem:s.prem,iopv:s.iopv,live:false};
+  return null;
+};
+// 溢价主展示: IOPV 实时口径; 无 IOPV 则回退单位净值 premium。>5% 醒目红色警告。
+const PREM_LIMIT=5;
+function premCell(code, fallbackPrem, extraTitle){
+  const io=iopvOf(code);
+  const v=io?io.prem:(fallbackPrem!=null?fallbackPrem:null);
+  if(v==null) return '<span style="color:var(--muted)" title="IOPV/净值缺失，未取到溢价">'+(extraTitle||'—')+'</span>';
+  const kind=io?'IOPV实时'+(io.live?'·已刷新':'·收盘定格'):'单位净值';
+  const warn=v>PREM_LIMIT;
+  const tag=io?(io.live?SRCLIVE:SRCSNAP):'';
+  const title=(io?'现价/IOPV−1（'+kind+'）':'收盘价/单位净值−1')+(warn?'；>'+PREM_LIMIT+'% 高溢价，次日开盘勿追买':'');
+  return `<span class="${warn?'down':'up'}" style="${warn?'font-weight:700':''}" title="${title}">${v>0?'+':''}${fmt2(v)}%${warn?' ⚠禁买':''}</span>${tag}`;
+}
+// 高溢价预警横幅: IOPV>5% 时醒目提示(避免次日开盘追高买入)
+function iopvAlert(code, label){
+  const io=iopvOf(code);
+  if(!io||io.prem<=PREM_LIMIT) return '';
+  const name=(label||'');
+  return `<div class="iopv-alert">⚠ <b>高溢价预警</b>：${name} ${code} 当前 IOPV 溢价 <b>${io.prem>0?'+':''}${fmt2(io.prem)}%</b>（现价/IOPV−1，${io.live?'实时':'收盘定格'}），已超 ${PREM_LIMIT}% 闸门。<b>次日开盘请勿追买</b>，高溢价大概率回归，等溢价回落再择机介入。</div>`;
+}
 function momBasis(L){
   const B=L.buy||{},S=L.sells||[],P=L.position||{};
   const snapPx=Number(P.price)||0;
@@ -1875,7 +1955,12 @@ async function refreshLive(){
         if(!m)return;
         const code=m[1], f=m[2].split('~');
         const px=parseFloat(f[3]), chg=parseFloat(f[32]);
-        if(isFinite(px)&&px>0&&isFinite(chg)) next[code]={px:px.toFixed(3),chg:chg.toFixed(2)};
+        // IOPV实时估值: f[77]=IOPV溢价率%(现价/IOPV-1), f[78]=IOPV, f[81]=昨单位净值
+        const iopv=parseFloat(f[78]), prem=parseFloat(f[77]), nav=parseFloat(f[81]);
+        if(isFinite(px)&&px>0&&isFinite(chg)) next[code]={px:px.toFixed(3),chg:chg.toFixed(2),
+          iopv:(isFinite(iopv)&&iopv>0)?iopv:null,
+          prem:isFinite(prem)?prem:null,
+          nav:(isFinite(nav)&&nav>0)?nav:null};
       });
     }
     if(!Object.keys(next).length)throw new Error('未解析到有效行情');
@@ -2171,6 +2256,8 @@ function renderRotLive(){
       (livePx!=null?`已按 <b>${RTTime||'实时'}</b> 重算（现价 ${px.toFixed(3)}）`:`仍为收盘快照，点「刷新实时行情」后按实时价重算`)+
     `；<span class="src-tag src-snap">收盘快照</span>趋势/评分/排名/均线/峰值盘中不重算。<b>一切以收盘确认为准</b>。`+
     `<span class="lv-date">卖出触发当日收盘成交</span></div>`;
+  // IOPV 溢价风险提醒: 针对下一待买入标的(非恢复买入判定, 仅风险提示)
+  if(L.buy&&L.buy.code) html+=iopvAlert(L.buy.code, '下一待买入 '+(L.buy.name||''));
 
   const hasH=H&&H.code&&H.code!=='CASH';
   html+=`<div class="live-sec-title"><span class="live-dot"></span>卖出条件实时判定 <span class="tag" style="font-size:10px;padding:2px 7px;background:var(--gold);color:#fff">高开+拦截版</span> <span class="live-sub">对当前持仓逐条判定，任一触发即卖出</span></div>`+
@@ -2253,7 +2340,9 @@ renderRotLive();
         `<div class="bsig-kv"><div class="k">趋势分</div><div class="v">${Number(p.sigScore||0).toFixed(1)}</div></div>`+
         (p.premium!=null?`<div class="bsig-kv"><div class="k">信号日溢价</div><div class="v ${p.premium>5?'down':'up'}" title="收盘价/当日单位净值−1">${p.premium>0?'+':''}${fmt2(p.premium)}%${p.premium>5?' ⚠高溢价禁买':''}</div></div>`:'')+
         r10Txt+
+        `<div class="bsig-kv"><div class="k">IOPV实时溢价</div><div class="v">${premCell(p.code,p.premium)}</div></div>`+
       `</div>`+
+      iopvAlert(p.code, p.name||'待买入标的')+
       `<div class="note" style="margin-top:10px">${gapTxt}</div>`;
     return;
   }
@@ -2312,14 +2401,19 @@ renderRotLive();
   const rowBuy=(x,i)=>{
     const pr=poolRank[x.code]!=null?poolRank[x.code]:x.rank;
     const _pm=(x.premium!=null)?`<span class="${x.premium>5?'down':'up'}" title="收盘价/当日单位净值−1 ${_navTip}">${x.premium>0?'+':''}${fmt2(x.premium)}%</span>`:'<span style="color:var(--muted)" title="净值缺失，未参与溢价过滤">—</span>';
-    const base=`<tr><td title="全池趋势分名次">${pr}${move(x)}</td><td class="code">${x.code}</td><td>${x.name}</td><td class="up">${fmt(x.score)}</td><td>${fmt(x.r20)}</td><td>${fmt(x.r60)}</td><td>${_pm}</td><td><span class="sig sig-建仓" title="满足完整买入条件：RPS20>95、RPS60>80、连续3日进前5、溢价≤5%">可买</span></td></tr>`;
+    const _io=premCell(x.code,x.premium);
+    const io=iopvOf(x.code); const hi=io&&io.prem>PREM_LIMIT;
+    const st=hi?`<span class="sig sig-作废" title="IOPV 实时溢价>${PREM_LIMIT}%，次日开盘勿追买">高溢价·勿买</span>`:`<span class="sig sig-建仓" title="满足完整买入条件：RPS20>95、RPS60>80、连续3日进前5、溢价≤5%">可买</span>`;
+    const base=`<tr${hi?' style="background:rgba(230,60,60,.07)"':''}><td title="全池趋势分名次">${pr}${move(x)}</td><td class="code">${x.code}</td><td>${x.name}</td><td class="up">${fmt(x.score)}</td><td>${fmt(x.r20)}</td><td>${fmt(x.r60)}</td><td>${_pm}</td><td>${_io}</td><td>${st}</td></tr>`;
     if(i===0&&RLS.code&&RLS.code===x.code) return base.replace(`<td>${x.name}</td>`,`<td>${x.name}${leadMark(RLS,'需先过买入门槛（RPS20&gt;95、RPS60&gt;80、连续3日进前5）才计入，未合格日中断重算')}</td>`);
     return base;
   };
-  const tableBuy=(rows)=>`<table><thead><tr><th title="全池趋势分名次，与昨N同口径"># ⓘ</th><th>代码</th><th>名称</th><th>趋势分</th><th>RPS20</th><th>RPS60</th><th title="信号日收盘价/当日单位净值−1，>5% 已剔除；净值缺失不过滤${_navTip?'，'+_navTip:''}">溢价 ⓘ</th><th>状态</th></tr></thead><tbody>${rows.map(rowBuy).join('')}</tbody></table>`;
+  const tableBuy=(rows)=>`<table><thead><tr><th title="全池趋势分名次，与昨N同口径"># ⓘ</th><th>代码</th><th>名称</th><th>趋势分</th><th>RPS20</th><th>RPS60</th><th title="信号日收盘价/当日单位净值−1，>5% 已剔除；净值缺失不过滤${_navTip?'，'+_navTip:''}">净值溢价 ⓘ</th><th title="现价/IOPV−1，实时估值；>5% 醒目标红，次日开盘勿追买">IOPV溢价 ⓘ</th><th>状态</th></tr></thead><tbody>${rows.map(rowBuy).join('')}</tbody></table>`;
   const _candStamp=(D.dataStamp&&D.dataStamp.isLive)?`<b style="color:var(--gold)">${R.candidateDate||''} 盘中未收盘截面 · 收盘前可能变化</b>`:`<span style="color:var(--green)">${R.candidateDate||''} 收盘定稿截面</span>`;
   el.innerHTML+=`<div class="cand-box"><h3>明日候选 · 真正可下单候选 <span style="font-size:11px;font-weight:400">${_candStamp}</span></h3>`+
-    `<div class="note" style="margin-top:0">只列出<b>满足完整买入条件</b>的候选（RPS20&gt;95、RPS60&gt;80、连续3日进RPS20前5、溢价≤5%），按趋势分倒序；榜首带霸榜天数与前10日涨幅。<br><b>此表趋势分＝${R.candidateDate||''} 当前截面实时值</b>，与上方持仓卡「信号日趋势分」同一公式、但<b>日期不同不可直接比较</b>——强势天数衰减，分数会随时间回落。<br>溢价列＝信号日收盘价/当日单位净值−1，>5% 的候选已在筛选时剔除，故本表均为已过闸门的标的${_navTip?`；<b>净值截至 ${D.navDate}</b>，若晚于数据日请以交易软件实时 IOPV 为准`:''}。</div>`+
+    `<div class="note" style="margin-top:0">只列出<b>满足完整买入条件</b>的候选（RPS20&gt;95、RPS60&gt;80、连续3日进RPS20前5、溢价≤5%），按趋势分倒序；榜首带霸榜天数与前10日涨幅。<br><b>此表趋势分＝${R.candidateDate||''} 当前截面实时值</b>，与上方持仓卡「信号日趋势分」同一公式、但<b>日期不同不可直接比较</b>——强势天数衰减，分数会随时间回落。<br><b>净值溢价</b>列＝信号日收盘价/单位净值−1（回测闸门口径，>5% 已剔除，净值截至 ${D.navDate||'—'}）；<b>IOPV溢价</b>列＝现价/IOPV−1（实时估值，点顶部「刷新实时行情」可更新），反映当下真实溢价——<b>IOPV>5% 已标红「勿买」并弹出预警，次日开盘请勿追高</b>。两列口径不同：前者决定回测入选，后者提示实盘风险。</div>`+
+    bs.filter(x=>{const io=iopvOf(x.code);return io&&io.prem>PREM_LIMIT;})
+      .map(x=>iopvAlert(x.code,(x.name||'')+' IOPV溢价高企')).join('')+
     (bs.length?tableBuy(bs):'<div class="note">今日无满足全部买入条件的候选。</div>')+
     `</div>`;
 })();
@@ -2692,6 +2786,7 @@ function renderMomLive(){
       (livePx!=null?`已按 <b>${RTTime||'实时'}</b> 重算（现价 ${px.toFixed(3)}）`:`仍为收盘快照，点「刷新实时行情」后按实时价重算`)+
       `；<span class="src-tag src-snap">收盘快照</span>趋势项/评分/排名/均线/峰值盘中不重算。`+
       `<b>一切以收盘确认为准</b>。<span class="lv-date">卖出触发当日收盘成交</span></div>`;
+  if(L.buy&&L.buy.code) html+=iopvAlert(L.buy.code, '下一待买入 '+(L.buy.name||''));
 
   html+=`<div class="live-sec-title"><span class="live-dot"></span>卖出条件实时判定 <span class="tag" style="font-size:10px;padding:2px 7px;background:var(--gold);color:#fff">现役高开+拦截版</span> <span class="live-sub">对当前持仓逐条判定，任一触发即卖出</span></div>`+
     (isCash

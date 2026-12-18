@@ -22,43 +22,52 @@ HEADERS = {'Referer': 'https://fundf10.eastmoney.com/',
                           'AppleWebKit/537.36 Chrome/124.0 Safari/537.36')}
 
 
-def opener():
-    return urllib.request.build_opener(
-        urllib.request.ProxyHandler({'http': PROXY, 'https': PROXY}))
+def opener(use_proxy=False):
+    """直连优先(CI海外runner无本地代理), 直连全失败才回退本机代理(PROXY)。
+    本地直连与代理均验证可用; 海外 runner 走直连。"""
+    if use_proxy:
+        return urllib.request.build_opener(
+            urllib.request.ProxyHandler({'http': PROXY, 'https': PROXY}))
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def fetch_one(code, max_retry=4):
     rows, page, total = [], 1, None
-    while True:
-        err = None
-        for attempt in range(max_retry):
-            try:
-                req = urllib.request.Request(URL.format(code=code, page=page), headers=HEADERS)
-                with opener().open(req, timeout=25) as r:
-                    d = json.loads(r.read().decode('utf-8'))
-                data = d.get('Data')
-                if not data:
-                    return code, rows, 'Data=null'
-                lst = data.get('LSJZList') or []
-                if total is None:
-                    total = int(d.get('TotalCount') or 0)
-                for x in lst:
-                    dt, nv = x.get('FSRQ'), x.get('DWJZ')
-                    if dt and dt >= START and nv not in (None, ''):
-                        try:
-                            v = float(nv)
-                            if v > 0:
-                                rows.append((dt, v))
-                        except ValueError:
-                            pass
-                if not lst or len(rows) >= total or page >= 10:
-                    return code, rows, None
-                page += 1
-                break
-            except Exception as e:  # noqa
-                err = str(e)[:80]
-                time.sleep(1 + attempt)
-        if err:
+    # 两轮: 先直连, 整轮失败再回退本机代理(CI无代理时直连必通, 不会走第二轮)
+    for use_proxy in (False, True):
+        rows, page, total = [], 1, None
+        while True:
+            err = None
+            for attempt in range(max_retry):
+                try:
+                    req = urllib.request.Request(URL.format(code=code, page=page), headers=HEADERS)
+                    with opener(use_proxy).open(req, timeout=25) as r:
+                        d = json.loads(r.read().decode('utf-8'))
+                    data = d.get('Data')
+                    if not data:
+                        return code, rows, 'Data=null'
+                    lst = data.get('LSJZList') or []
+                    if total is None:
+                        total = int(d.get('TotalCount') or 0)
+                    for x in lst:
+                        dt, nv = x.get('FSRQ'), x.get('DWJZ')
+                        if dt and dt >= START and nv not in (None, ''):
+                            try:
+                                v = float(nv)
+                                if v > 0:
+                                    rows.append((dt, v))
+                            except ValueError:
+                                pass
+                    if not lst or len(rows) >= total or page >= 10:
+                        return code, rows, None
+                    page += 1
+                    break
+                except Exception as e:  # noqa
+                    err = str(e)[:80]
+                    time.sleep(1 + attempt)
+            if err:
+                break  # 本轮(直连/代理)失败, 进下一轮
+        if use_proxy:
             return code, rows, err
     return code, rows, None
 
