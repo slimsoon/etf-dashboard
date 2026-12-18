@@ -1,157 +1,72 @@
 {
- "date": "2026-12-17",
- "generatedAt": "2026-12-17 23:22:23",
+ "date": "2026-12-18",
+ "generatedAt": "2026-12-18 11:52:10",
  "holding": {
-  "code": "512690",
-  "date": "2026-12-17",
-  "equity": 3359836.62,
-  "buyPx": 0.4582,
-  "buyDate": "2026-12-07",
-  "state": "HOLD_RISK_ETF"
+  "code": "CASH",
+  "date": "2026-12-18",
+  "equity": 3357317.16,
+  "buyPx": null,
+  "buyDate": null,
+  "state": "CASH"
  },
  "buy": {
   "code": "159530",
   "name": "机器人ETF易方达",
-  "score": 93.97,
+  "score": 95.89,
   "rank": 1,
-  "m1": 17.04,
+  "m1": 21.13,
   "sameAsHold": false,
-  "leadDays": 1,
-  "runup10": 5.84,
+  "leadDays": 2,
+  "runup10": 8.8,
   "run10Blocked": false,
   "allPass": true,
   "checks": [
    {
     "k": "评分≥75",
     "pass": true,
-    "cur": "94.0",
+    "cur": "95.9",
     "thr": "75"
    },
    {
     "k": "20日涨幅>0",
     "pass": true,
-    "cur": "+17.0%",
+    "cur": "+21.1%",
     "thr": "通过"
    },
    {
     "k": "价格>MA20",
     "pass": true,
-    "cur": "1.3600>1.2604",
+    "cur": "1.3470>1.2722",
     "thr": "通过"
    },
    {
     "k": "MA20>MA60",
     "pass": true,
-    "cur": "1.2604>1.2598",
+    "cur": "1.2722>1.2608",
     "thr": "通过"
    },
    {
     "k": "价格>20日前MA20",
     "pass": true,
-    "cur": "1.3600>1.2349",
+    "cur": "1.3470>1.2337",
     "thr": "通过"
    },
    {
     "k": "MA20>20日前MA60",
     "pass": true,
-    "cur": "1.2604>1.2549",
+    "cur": "1.2722>1.2549",
     "thr": "通过"
    },
    {
     "k": "溢价≤5%",
     "pass": true,
-    "cur": "-0.22%",
+    "cur": "-1.17%",
     "thr": "5%"
    }
   ],
   "verdict": "待买入 · 截面第一满足全部入场条件（T+1开盘执行）"
  },
- "sells": [
-  {
-   "id": "趋势1",
-   "name": "收盘价 < MA20",
-   "switched": true,
-   "streak": 0,
-   "need": 2,
-   "triggered": false,
-   "distPct": 2.02,
-   "cur": "0.4650",
-   "thr": "MA20=0.4556",
-   "distText": "还需跌 2.02% 破 MA20"
-  },
-  {
-   "id": "趋势2",
-   "name": "MA20 < MA60",
-   "switched": true,
-   "streak": 0,
-   "need": 2,
-   "triggered": false,
-   "distPct": 4.5,
-   "cur": "0.4556",
-   "thr": "MA60=0.4351",
-   "distText": "MA20 高于 MA60 4.50%"
-  },
-  {
-   "id": "趋势3",
-   "name": "20日涨幅 < 0",
-   "switched": true,
-   "streak": 0,
-   "need": 2,
-   "triggered": false,
-   "distPct": 5.68,
-   "cur": "+5.68%",
-   "thr": "0%",
-   "distText": "还需回落 5.68% 才转负"
-  },
-  {
-   "id": "相对4",
-   "name": "排名跌出前3",
-   "switched": true,
-   "streak": 0,
-   "need": 2,
-   "triggered": false,
-   "distPct": null,
-   "cur": "第2名",
-   "thr": "前3名",
-   "distText": "当前第2名，需跌出前3"
-  },
-  {
-   "id": "相对5",
-   "name": "评分 < 65",
-   "switched": true,
-   "streak": 0,
-   "need": 2,
-   "triggered": false,
-   "distPct": null,
-   "cur": "87.9",
-   "thr": "65",
-   "distText": "还需跌 22.9 分到 65"
-  },
-  {
-   "id": "风控6",
-   "name": "固定止损 ≤ -8%",
-   "switched": true,
-   "streak": 0,
-   "need": 2,
-   "triggered": false,
-   "distPct": 9.48,
-   "cur": "+1.48%",
-   "thr": "-8%",
-   "distText": "还需跌 9.48% 到 -8%"
-  },
-  {
-   "id": "风控7",
-   "name": "移动止盈(峰值≥5%,回撤≥4%)",
-   "switched": true,
-   "streak": 0,
-   "need": 2,
-   "triggered": true,
-   "distPct": 0.0,
-   "cur": "峰值+5.8%/回撤-4.1%",
-   "thr": "峰值≥5%,回撤≤-4%",
-   "distText": "已触发移动止盈"
-  }
- ],
+ "sells": [],
  "params": {
   "need": 2,
   "stopLoss": -0.08,
@@ -161,16 +76,5 @@
   "rankOut": 3,
   "scoreBelow": 65,
   "premium": 0.05
- },
- "position": {
-  "name": "酒ETF鹏华",
-  "price": 0.465,
-  "buyPx": 0.4582,
-  "retPct": 1.48,
-  "peakGainPct": 5.85,
-  "curDdPct": -4.12,
-  "rank": 2,
-  "score": 87.95
- },
- "anyTriggered": true
+ }
 }
