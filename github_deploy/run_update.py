@@ -48,6 +48,8 @@ def main():
     run([PY, 'experiment_gap_momentum.py'], cwd=SRC)
     # 5.5 动量轮动 基准+T日收盘(前视理想)参考档（含前视,不可实盘,仅看板参考）
     run([PY, 'build_tclose_results.py'], cwd=SRC)
+    # 5.6 动量轮动 基准+T日收盘+信号换仓(前视理想)参考档（含前视,不可实盘,仅看板参考）
+    run([PY, 'build_switch_results.py'], cwd=SRC)
     # 6 动量轮动买卖信号实时判定
     run([PY, 'live_signal.py'], cwd=SRC)
     # 7 生成看板 HTML

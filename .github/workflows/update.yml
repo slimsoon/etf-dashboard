@@ -91,9 +91,11 @@ jobs:
             etf_momentum_rotation/results/*.json \
             etf_momentum_rotation/results_gap1/*.json \
             etf_momentum_rotation/results_tclose/*.json \
+            etf_momentum_rotation/results_switch/*.json \
             etf_momentum_rotation/results/daily_positions.csv \
             etf_momentum_rotation/results_gap1/daily_positions.csv \
-            etf_momentum_rotation/results_tclose/daily_positions.csv
+            etf_momentum_rotation/results_tclose/daily_positions.csv \
+            etf_momentum_rotation/results_switch/daily_positions.csv
           if git diff --cached --quiet; then
             echo "数据无变化，跳过提交"
           else

@@ -17,6 +17,7 @@ HIST_RPS = os.path.join(DATA, 'rps_history.json')   # 逐日RPS截面(回测基�
 REPLAY_CACHE = os.path.join(DATA, 'replay_cache.json')
 REPLAY_GAP_CACHE = os.path.join(DATA, 'replay_gap_cache.json')  # 高开过滤版
 REPLAY_TCLOSE_CACHE = os.path.join(DATA, 'replay_tclose_cache.json')  # 基准+T日收盘(前视理想)档(看板叠加备用档)
+REPLAY_SWITCH_CACHE = os.path.join(DATA, 'replay_switch_cache.json')  # 基准+T日收盘+信号换仓(前视理想)档(看板叠加备用档)
 GAP_LIMIT = 1.0  # 买入日高开超过前收盘 1% 则放弃该信号
 EQWEIGHT_CACHE = os.path.join(DATA, 'eqweight_cache.json')  # ETF池等权净值曲线
 NAV_CACHE = os.path.join(DATA, 'nav_all.json')  # 全池历史单位净值(高溢价过滤)
@@ -378,7 +379,7 @@ def nav_premium(code, date, px):
     return (px / nav - 1) * 100 if nav > 0 else None
 
 
-def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None, trend_data=None, run10_limit=0, rank_exit_need=0, buy_px_mode='T1_open'):
+def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None, trend_data=None, run10_limit=0, rank_exit_need=0, buy_px_mode='T1_open', switch_signal=False):
     """轮动策略: 买RPS20>95 & RPS60>80 & 连续3日进RPS20前5; 卖回撤6%或跌破MA20
     候选排序=趋势分(原站口径): RPS20×连续(RPS20>=90)天数 + RPS20×连续前10天数×0.5
     gap_limit>0 时, 买入日高开超过前收盘 gap_limit% 则放弃信号(T+1防追高)
@@ -386,7 +387,12 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
       —— 2026-12-12 用户拍板: 基准版/高开版两版都叠加此拦截(长历史多起点验证B节奏强正贡献)
     rank_exit_need>0 时, 叠加"趋势分全池排名连续N日跌出前3即卖出"(贴动量相对4连续2日口径);
       卖出当日盘后即挂下一笔买单、选可下单第一, T+1开盘成交(换仓不空仓)。
-      默认0=关闭, 现有基准/高开两版行为完全不变。"""
+      默认0=关闭, 现有基准/高开两版行为完全不变。
+    switch_signal>0 时(2026-12-19 新增, 参考备用档), 叠加"信号换仓": 每个交易日收盘都算当日买入候选,
+      若候选代码≠当前持仓代码则触发卖出(原风控回撤6%/破MA20优先, 均未触发才看信号切换), 卖出当日
+      收盘即生成买单、次日按 buy_px_mode 成交(T_close档=卖出当日T收盘, 买卖同价、不空仓);
+      无新信号且未触发风控则继续持有。须与 buy_px_mode='T_close' 同用, 仅前视理论上限、不可实盘。
+      默认False=关闭, 基准/高开/T日收盘三版行为完全不变。"""
     out_path = out_path or (REPLAY_GAP_CACHE if gap_limit else REPLAY_CACHE)
     if trend_data is None:
         trend_data = precompute_trend(snapshots)
@@ -411,6 +417,7 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
     run10_blocked = []     # 因前10日涨幅>阈值被作废的买入信号
     rank_streak = 0        # 持仓趋势分排名连续跌出前3的天数(rank_exit_need>0时有效)
     rank_exits = []        # 因排名连续跌出前3而触发的卖出记录
+    switch_exits = []      # 因"当日买入候选≠当前持仓"信号切换而触发的卖出记录(switch_signal时有效)
 
     def _run10(code, i):
         """前10日涨幅 = 第i日收盘 / 第i-10日收盘 - 1 (固定10交易日窗口)。
@@ -421,6 +428,53 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
         p0 = snapshots[i - 10]['px'].get(code)
         if p0 and p1 and p0 > 0:
             return round((p1 / p0 - 1) * 100, 2)
+        return None
+
+    def _streak5(code, i):
+        n = 0
+        for j in range(i, -1, -1):
+            if code in top5[j]:
+                n += 1
+            else:
+                break
+        return n
+
+    def _pick_candidate(i, snap, record=True):
+        """当日(T日)买入候选筛选, 与现役买入信号完全同口径:
+        RPS20>95 & RPS60>80 & 连续3日进RPS20前5, 趋势分降序(同分代码升序),
+        溢价>5%剔除后顺延, 前10涨幅>阈值则整条作废(不顺延/不回买)。
+        返回 (code, score, sig_dict) 或 None。record=False 时不写 premium_filtered/run10_blocked
+        (供持仓判定"信号切换"时只读探测, 不污染明细)。"""
+        if i < 2:
+            return None
+        qualified = []
+        for c in codes:
+            rv = snap['rps'].get(c, {})
+            if rv.get('20', 0) > 95 and rv.get('60', 0) > 80:
+                if _streak5(c, i) >= 3:
+                    qualified.append((c, trend[i].get(c, 0), _streak5(c, i), rv))
+        qualified.sort(key=lambda x: (-x[1], x[0]))
+        for c, score, streak5, rv in qualified:
+            pp = nav_premium(c, snap['date'], snap['px'].get(c))
+            if pp is not None and pp > PREMIUM_THRESHOLD:
+                if record:
+                    premium_filtered.append({
+                        'date': snap['date'], 'code': c, 'name': names.get(c, c),
+                        'premium': round(pp, 2), 'score': round(score, 1)})
+                continue
+            r10 = _run10(c, i)
+            if run10_limit > 0 and r10 is not None and r10 > run10_limit:
+                if record:
+                    run10_blocked.append({
+                        'date': snap['date'], 'code': c, 'name': names.get(c, c),
+                        'run10': r10, 'score': round(score, 1)})
+                return None  # 整条信号作废, 不顺延下一名
+            return (c, score, {
+                'sigDate': snap['date'],
+                'sigR20': rv.get('20', 0), 'sigR60': rv.get('60', 0),
+                'sigR5': rv.get('5', 0), 'sigStreak5': streak5,
+                'sigScore': round(score, 1), 'sigRule': '趋势分', 'sigRun10': r10,
+            })
         return None
 
     for i, snap in enumerate(snapshots):
@@ -512,6 +566,18 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                     sell = True; reason = f'排名跌出前3(连续{rank_exit_need}日)'
                     rank_exits.append({'date': date, 'code': c, 'name': names.get(c, c),
                                        'rank': rank_maps[i].get(c, 999), 'streak': rank_streak})
+                elif switch_signal:
+                    # 信号切换(参考备用档): 当日买入候选≠当前持仓 → 收盘卖出, 当日同口径重挂买单,
+                    # 次日按 buy_px_mode 成交(T_close档=卖出当日T收盘, 买卖同价、不空仓)。
+                    # 原风控(回撤6%/破MA20)优先, 均未触发才看信号切换; 受同一T+1约束。
+                    _cand = _pick_candidate(i, snap, record=False)
+                    if _cand and _cand[0] != c:
+                        sell = True
+                        reason = f'信号切换→{_cand[0]}'
+                        switch_exits.append({'date': date, 'from': c, 'to': _cand[0],
+                                             'name': names.get(c, c),
+                                             'toName': names.get(_cand[0], _cand[0]),
+                                             'score': round(_cand[1], 1)})
             if sell:
                 ret = (cur_px / holding['buy_px'] - 1) * 100
                 holding.update({'end': date, 'sell_px': cur_px, 'ret': round(ret, 2),
@@ -524,50 +590,9 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                                  'reason': reason})
 
         # --- 买入信号(空仓时): T日确认, 下一交易日执行 ---
+        # 2026-12-19 口径统一: 与"信号切换"判定共用 _pick_candidate 闭包, 杜绝两处逻辑漂移。
         if not holding and not pending and i >= 2:
-            qualified = []
-            for c in codes:
-                rv = snap['rps'].get(c, {})
-                if rv.get('20', 0) > 95 and rv.get('60', 0) > 80:
-                    # 连续进前5的实际天数(从今天往前数)
-                    streak5 = 0
-                    for j in range(i, -1, -1):
-                        if c in top5[j]:
-                            streak5 += 1
-                        else:
-                            break
-                    if streak5 >= 3:
-                        qualified.append((c, trend[i].get(c, 0), streak5, rv))
-            # 趋势分降序(同分代码升序)，溢价>5%剔除后顺延下一名
-            qualified.sort(key=lambda x: (-x[1], x[0]))
-            cand = None
-            for c, score, streak5, rv in qualified:
-                pp = nav_premium(c, date, price.get(c))
-                if pp is not None and pp > PREMIUM_THRESHOLD:
-                    premium_filtered.append({
-                        'date': date, 'code': c, 'name': names.get(c, c),
-                        'premium': round(pp, 2), 'score': round(score, 1),
-                    })
-                    continue
-                r10 = _run10(c, i)
-                if run10_limit > 0 and r10 is not None and r10 > run10_limit:
-                    # 整条信号作废: 当日不出买入信号, 保持空仓, 不顺延下一名, 不当日回买
-                    run10_blocked.append({
-                        'date': date, 'code': c, 'name': names.get(c, c),
-                        'run10': r10, 'score': round(score, 1),
-                    })
-                    break
-                cand = (c, score, {
-                    'sigDate': date,
-                    'sigR20': rv.get('20', 0),
-                    'sigR60': rv.get('60', 0),
-                    'sigR5': rv.get('5', 0),
-                    'sigStreak5': streak5,
-                    'sigScore': round(score, 1),
-                    'sigRule': '趋势分',
-                    'sigRun10': r10,
-                })
-                break
+            cand = _pick_candidate(i, snap, record=True)
             if cand:
                 pending = {'code': cand[0], 'sig': cand[2]}
 
@@ -725,6 +750,9 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
         'rankExitNeed': rank_exit_need,
         'rankExits': list(reversed(rank_exits)),
         'rankExitCount': len(rank_exits),
+        'switchSignal': switch_signal,
+        'switchExits': list(reversed(switch_exits)),
+        'switchExitCount': len(switch_exits),
     }
     if save:
         json.dump(result, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False)
@@ -885,10 +913,19 @@ def main():
                                  run10_limit=RUN10_LIMIT, buy_px_mode='T_close')
     print(f'[replay-tclose 前视理想] {replay_tclose["rounds"]}轮 | 累计{replay_tclose["cumulative"]}% | '
           f'回撤{replay_tclose["maxDrawdown"]}% | T日收盘买(前视)')
-    # ETF 池等权净值曲线, 注入三版供对比
+    # 基准+T日收盘+信号换仓(前视理想)档: 在T_close档基础上叠加"信号切换"——
+    # 每个交易日收盘算当日买入候选, 候选代码≠持仓即卖出(原风控回撤6%/破MA20优先),
+    # 当日同价换入(T收盘), 无新信号且未触发风控则继续持有。含前视、仅理论上限参考、不可实盘。
+    replay_switch = build_replay(snaps, names, codes, trend_data=trend_data,
+                                 run10_limit=RUN10_LIMIT, buy_px_mode='T_close',
+                                 switch_signal=True)
+    print(f'[replay-switch 前视理想+信号换仓] {replay_switch["rounds"]}轮 | 累计{replay_switch["cumulative"]}% | '
+          f'回撤{replay_switch["maxDrawdown"]}% | 信号切换{replay_switch["switchExitCount"]}次 | T日收盘买(前视)')
+    # ETF 池等权净值曲线, 注入四版供对比
     eqw = build_eqweight(snaps)
     for rp, path in [(replay, REPLAY_CACHE), (replay_gap, REPLAY_GAP_CACHE),
-                     (replay_tclose, REPLAY_TCLOSE_CACHE)]:
+                     (replay_tclose, REPLAY_TCLOSE_CACHE),
+                     (replay_switch, REPLAY_SWITCH_CACHE)]:
         rp['eqWeight'] = eqw['curve']
         json.dump(rp, open(path, 'w', encoding='utf-8'), ensure_ascii=False)
     print(f'[eqweight] {eqw["count"]}日 | 期末净值{eqw["curve"][-1]["eq"]}')
