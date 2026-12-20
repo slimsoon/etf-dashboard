@@ -3563,7 +3563,7 @@ renderMomLive();
   renderRank();
 })();
 
-document.getElementById('footer').innerHTML=`数据源 腾讯行情前复权日K + 新浪长历史<br>RPS 看的是相对强弱而非绝对涨幅 · 动量看的是多指标趋势评分与绝对动量共振，而非单纯追涨<br><span style="opacity:.75">Quant strategy by Yipsoon</span>`;
+document.getElementById('footer').innerHTML=`数据源 腾讯行情前复权日K + 新浪长历史<br>RPS 看的是相对强弱而非绝对涨幅 · 动量看的是多指标趋势评分与绝对动量共振，而非单纯追涨`;
 </script></body></html>'''
 
 if __name__ == '__main__':
