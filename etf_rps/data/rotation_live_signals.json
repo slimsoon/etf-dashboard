@@ -1,6 +1,6 @@
 {
  "date": "2026-12-18",
- "generatedAt": "2026-12-20 09:01:56",
+ "generatedAt": "2026-12-20 11:58:15",
  "holding": {
   "code": "515650",
   "name": "消费50ETF富国",
@@ -10,7 +10,8 @@
   "peak": 1.215,
   "retPct": 6.49,
   "ddPct": 1.4,
-  "ma20": 1.1765,
+  "peakGainPct": 8.0,
+  "ma20": 1.1764,
   "t0": false,
   "canSell": true
  },
@@ -79,16 +80,40 @@
  },
  "sells": [
   {
-   "id": "回撤6%",
-   "name": "持仓期最高价回撤 ≥ 6%",
+   "id": "固定止损-8%",
+   "name": "固定止损 ≤ -8%",
+   "switched": true,
+   "streak": 0,
+   "need": 0,
+   "triggered": false,
+   "distPct": 14.49,
+   "cur": "收益 +6.49%",
+   "thr": "≤ -8%",
+   "distText": "还需跌 14.49% 到 -8%"
+  },
+  {
+   "id": "守本6%",
+   "name": "浮盈<5%：收盘peak回撤 ≥ 6%",
    "switched": true,
    "streak": 0,
    "need": 0,
    "triggered": false,
    "distPct": 4.6,
-   "cur": "回撤 1.40%",
-   "thr": "≥ 6%",
-   "distText": "还需回落 4.60%（峰值 1.215）"
+   "cur": "浮盈 +8.0% / 回撤 1.40%",
+   "thr": "浮盈<5% 且 回撤≥6%",
+   "distText": "已进守利档(浮盈≥5%)，本条不适用"
+  },
+  {
+   "id": "锁利4%",
+   "name": "浮盈≥5%：收盘peak回撤 ≥ 4%",
+   "switched": true,
+   "streak": 0,
+   "need": 0,
+   "triggered": false,
+   "distPct": 2.6,
+   "cur": "浮盈 +8.0% / 回撤 1.40%",
+   "thr": "浮盈≥5% 且 回撤≥4%",
+   "distText": "还需回落 2.60% 到 -4%（峰值 1.215）"
   },
   {
    "id": "跌破MA20",
@@ -99,7 +124,7 @@
    "triggered": false,
    "distPct": 1.8,
    "cur": "1.198",
-   "thr": "MA20=1.1765",
+   "thr": "MA20=1.1764",
    "distText": "还需跌 1.80% 破 MA20"
   }
  ],
@@ -111,6 +136,11 @@
   "premium": 5.0,
   "ddLimit": 6.0,
   "maPeriod": 20,
+  "exitMode": "b_stage",
+  "stopLoss": -8.0,
+  "guardGain": 5.0,
+  "guardDD": 6.0,
+  "lockDD": 4.0,
   "switch": "卖出后才切换",
   "run10Limit": 15.0
  }

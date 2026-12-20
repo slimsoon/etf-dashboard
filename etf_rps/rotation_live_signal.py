@@ -4,7 +4,8 @@
 
 复用现役 engine_v2 的 RPS 截面 / 趋势分 / 净值溢价口径：
 - 买入：RPS20>95、RPS60>80、连续3日进RPS20前5、趋势分最高（溢价>5%剔除后顺延）
-- 卖出：持仓期最高价回撤≥6%（按收盘判定） 或 收盘价跌破MA20
+- 卖出：三段式(固定止损-8% / 浮盈<5%收盘peak回撤6%守本 / 浮盈≥5%收盘peak回撤4%锁利) 或 收盘价跌破MA20
+  （2026-12-20 用户拍板切换现役；peak用最高收盘价，不用盘中high）
 - 切换：卖出后才切换，持仓期间不另起买点
 
 输出 data/rotation_live_signals.json，不写任何回测缓存。
@@ -108,6 +109,8 @@ def main():
             'r20Min': 95, 'r60Min': 80, 'streak5': 3,
             'premium': EV.PREMIUM_THRESHOLD,
             'ddLimit': 6.0, 'maPeriod': 20,
+            'exitMode': 'b_stage',
+            'stopLoss': -8.0, 'guardGain': 5.0, 'guardDD': 6.0, 'lockDD': 4.0,
             'switch': '卖出后才切换',
             'run10Limit': RUN10_LIMIT,
         },
@@ -122,17 +125,20 @@ def main():
         buy_date = H.get('buy', '')
         start_i = next((i for i, s in enumerate(snaps) if s['date'] == buy_date), 0)
         buy_px = H.get('buy_px') or 0
-        # 与 engine_v2 一致：峰值取持仓期内盘中最高价，回撤仍按今日收盘价判定
-        peak = max([buy_px] + [snaps[j].get('high', {}).get(code, 0)
+        # 与 engine_v2(b_stage) 一致：峰值取持仓期内最高收盘价(不用盘中high)，回撤按今日收盘价
+        peak = max([buy_px] + [snaps[j].get('px', {}).get(code, 0)
                                for j in range(start_i, len(snaps))])
         cur = last['px'].get(code)
         ma20 = last['ma20'].get(code)
         ret = (cur / buy_px - 1) * 100 if buy_px and cur else 0.0
         dd = (peak - cur) / peak * 100 if peak and cur else 0.0
+        gain = (peak / buy_px - 1) * 100 if buy_px and peak else 0.0
         can_sell = EV.is_t0(code, hname) or (len(snaps) - 1 > start_i)
 
-        trig_dd = bool(can_sell and peak > 0 and cur and dd >= 6.0)
-        dist_dd = max(0.0, 6.0 - dd)
+        # 三段式: 固定止损-8% / 浮盈<5%收盘peak回撤≥6%守本 / 浮盈≥5%收盘peak回撤≥4%锁利
+        trig_stop = bool(can_sell and cur and buy_px and ret <= -8.0)
+        trig_guard = bool(can_sell and peak > 0 and cur and gain < 5.0 and dd >= 6.0)
+        trig_lock = bool(can_sell and peak > 0 and cur and gain >= 5.0 and dd >= 4.0)
         trig_ma = bool(can_sell and ma20 is not None and cur and cur < ma20)
         dist_ma = _dist_below(cur, ma20)
 
@@ -140,18 +146,41 @@ def main():
             'code': code, 'name': hname, 'buy': buy_date,
             'buyPx': round(buy_px, 4), 'lastPx': cur,
             'peak': round(peak, 4), 'retPct': round(ret, 2),
-            'ddPct': round(dd, 2), 'ma20': round(ma20, 4) if ma20 else None,
+            'ddPct': round(dd, 2), 'peakGainPct': round(gain, 2),
+            'ma20': round(ma20, 4) if ma20 else None,
             't0': bool(EV.is_t0(code, hname)), 'canSell': can_sell,
         }
 
+        def _t_lock_text():
+            if not can_sell:
+                return 'T+1买入当日不可卖（T+0除外）'
+            if gain < 5.0:
+                return '未到守利档：浮盈还差 %.2f%% 到 5%%' % (5.0 - gain)
+            if trig_lock:
+                return '已触发（浮盈≥5%%, 收盘回撤≥4%%）'
+            return '还需回落 %.2f%% 到 -4%%（峰值 %.3f）' % (max(0.0, 4.0 - dd), peak)
+
         result['sells'] = [
-            {'id': '回撤6%', 'name': '持仓期最高价回撤 ≥ 6%', 'switched': True,
-             'streak': 0, 'need': 0, 'triggered': trig_dd,
-             'distPct': round(dist_dd, 2),
-             'cur': '回撤 %.2f%%' % dd, 'thr': '≥ 6%',
-             'distText': ('已触发（收盘回撤≥6%）' if trig_dd else
+            {'id': '固定止损-8%', 'name': '固定止损 ≤ -8%', 'switched': True,
+             'streak': 0, 'need': 0, 'triggered': trig_stop,
+             'distPct': round(max(0.0, ret + 8.0), 2),
+             'cur': '收益 %+.2f%%' % ret, 'thr': '≤ -8%',
+             'distText': ('已触发（收益≤-8%）' if trig_stop else
                           ('T+1买入当日不可卖（T+0除外）' if not can_sell else
-                           '还需回落 %.2f%%（峰值 %.3f）' % (dist_dd, peak)))},
+                           '还需跌 %.2f%% 到 -8%%' % max(0.0, ret + 8.0)))},
+            {'id': '守本6%', 'name': '浮盈<5%：收盘peak回撤 ≥ 6%', 'switched': True,
+             'streak': 0, 'need': 0, 'triggered': trig_guard,
+             'distPct': round(max(0.0, 6.0 - dd), 2),
+             'cur': '浮盈 %+.1f%% / 回撤 %.2f%%' % (gain, dd), 'thr': '浮盈<5% 且 回撤≥6%',
+             'distText': ('已触发（守本）' if trig_guard else
+                          ('T+1买入当日不可卖（T+0除外）' if not can_sell else
+                           (('已进守利档(浮盈≥5%)，本条不适用' if gain >= 5.0 else
+                            '还需回落 %.2f%% 到 -6%%（峰值 %.3f）' % (max(0.0, 6.0 - dd), peak)))))},
+            {'id': '锁利4%', 'name': '浮盈≥5%：收盘peak回撤 ≥ 4%', 'switched': True,
+             'streak': 0, 'need': 0, 'triggered': trig_lock,
+             'distPct': round(max(0.0, 4.0 - dd), 2),
+             'cur': '浮盈 %+.1f%% / 回撤 %.2f%%' % (gain, dd), 'thr': '浮盈≥5% 且 回撤≥4%',
+             'distText': _t_lock_text()},
             {'id': '跌破MA20', 'name': '收盘价 < MA20', 'switched': True,
              'streak': 0, 'need': 0, 'triggered': trig_ma,
              'distPct': round(dist_ma, 2) if dist_ma is not None else None,

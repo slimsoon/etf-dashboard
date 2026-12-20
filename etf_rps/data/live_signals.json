@@ -1,10 +1,10 @@
 {
  "date": "2026-12-18",
- "generatedAt": "2026-12-20 09:02:19",
+ "generatedAt": "2026-12-20 11:58:16",
  "holding": {
   "code": "CASH",
   "date": "2026-12-18",
-  "equity": 3357317.16,
+  "equity": 4677802.53,
   "buyPx": null,
   "buyDate": null,
   "state": "CASH"
@@ -72,6 +72,8 @@
   "stopLoss": -0.08,
   "trigGain": 0.05,
   "drawdown": 0.04,
+  "exitMode": "b_stage",
+  "guardDD": 0.06,
   "scoreMin": 75,
   "rankOut": 3,
   "scoreBelow": 65,

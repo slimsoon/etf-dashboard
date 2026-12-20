@@ -1942,13 +1942,13 @@ tr:hover td{background:#fafafa}
 <p style="color:var(--muted);font-size:11px">2026-12-13 起废弃原"八周期 RPS 之和 + 强势天数×6 + 连续前10天数×4"口径，全看板统一为上述策略口径。此改动只影响展示数字，<b>不影响回测收益与净值曲线</b>。</p>
 <p>例：RPS20=98、连续强势 4 天、连续前10 3 天 → 98×4 + 98×3×0.5 = <b>539</b> 分。连续天数会中断重算，所以分数变化比单看 RPS 更敏感。</p>
 <p><b>买入</b>：RPS20&gt;95 且 RPS60&gt;80，且连续 3 个交易日进入 RPS20 前 5；多只同时合格时按趋势分降序，<b>信号日溢价率（收盘价/单位净值−1）&gt;5% 的候选剔除后顺延下一名</b>（2026-12-10 落地；净值缺失不过滤）。T 日收盘确认，<b>T+1 开盘价成交</b>，买入当天不可卖（T+0 品种除外）。高开过滤版额外要求开盘涨幅≤1%，超过则放弃信号。</p>
-<p><b>卖出</b>：持仓期盘中最高价回撤≥6%（按当日收盘判定，盘中最低价跌破但收盘收回不卖；上影线会抬高基准）或收盘价跌破 MA20；触发后资金<b>留作现金</b>（零收益、无交易成本），实盘货币 ETF 停泊由用户自行操作，回测不代为模拟。</p>
-<p><b>一句话用法</b>：有买入信号 → 下一交易日开盘按信号 ETF 调仓；无信号 → 继续持有并盯回撤6%/MA20；触发卖出 → 转现金等待新信号。</p>
+<p><b>卖出（三段式，2026-12-20 起现役）</b>：① 收益≤−8% 固定止损；② 浮盈&lt;5% 且<b>最高收盘价</b>回撤≥6% 守本；③ 浮盈≥5% 且最高收盘价回撤≥4% 锁利；另叠加收盘价跌破 MA20。peak 用<b>最高收盘价</b>（不用盘中高价，防插针），按当日收盘判定；触发后资金<b>留作现金</b>（零收益、无交易成本），实盘货币 ETF 停泊用户自行操作。</p>
+<p><b>一句话用法</b>：有买入信号 → 下一交易日开盘按信号 ETF 调仓；无信号 → 继续持有并盯三段式风控/MA20；触发卖出 → 转现金等待新信号。</p>
 </div></details>
 <div class="panel" id="sec-strategy-live"><h2>卖出信号实时判定 <span style="font-size:11px;color:var(--muted);font-weight:400">仅预判 · 对当前持仓逐条判定 · 触发当日收盘成交 · 盘中未收盘会变动</span></h2>
 <div id="rotLive"></div></div>
 <div class="panel" id="sec-buy"><h2>买入信号 <span id="buySigStamp" style="font-size:11px;font-weight:400"></span></h2><div id="buySignal"></div></div>
-<div class="panel" id="sec-replay"><h2>RPS轮动回测 <span id="replayMeta" style="font-size:11px;color:var(--muted);font-weight:400">趋势分选股 · 回撤6%/破MA20卖出</span></h2>
+<div class="panel" id="sec-replay"><h2>RPS轮动回测 <span id="replayMeta" style="font-size:11px;color:var(--muted);font-weight:400">趋势分选股 · 三段式风控/破MA20卖出</span></h2>
 <div class="replay-tabs" id="replayTabs"></div><div class="range-tabs" id="rangeTabs"></div><div class="bench-sel" id="replayBench"></div><div id="replay"></div></div>
 <div class="panel" id="sec-sigarch"><h2>买入信号归档 <span style="font-size:11px;color:var(--muted);font-weight:400">近30个交易日 · 实盘口径（完整买入条件 + 溢价≤5%过滤 + 前10日涨幅拦截）· 按日期切换</span></h2><div class="tabs" id="sigArchDates"></div><div class="scroll"><table id="sigArchTable"></table></div><div class="note" id="sigArchNote"></div></div>
 </div>
@@ -2465,9 +2465,15 @@ function renderRotLive(){
       `<span style="font-size:12px;color:var(--muted)">峰值 ${H.peak}${SRCSNAP} · 当前回撤 ${ddPct.toFixed(2)}%${tagLive} · MA20 ${H.ma20||'-'}${SRCSNAP} · ${H.canSell?'可卖':'T+1当日不可卖'}</span></div>`+
       `<div class="live-sell-list">`+S.map(s=>{
         let cur=s.cur,distText=s.distText,distPct=s.distPct,trig=s.triggered,tag=SRCSNAP;
-        if(s.id==='回撤6%'&&bs.peakPx>0){
-          tag=tagLive;cur='回撤 '+ddPct.toFixed(2)+'%';distPct=Math.max(0,-ddPct+6);trig=ddPct<=-6;
-          distText=trig?'已触发回撤卖出':('还需回落 '+Math.max(0,-ddPct+6).toFixed(2)+'%（峰值 '+bs.peakPx.toFixed(3)+'）');
+        if(s.id==='固定止损-8%'&&bs.buyPx>0){
+          tag=tagLive;cur='收益 '+retPct.toFixed(2)+'%';distPct=retPct+8;trig=retPct<=-8;
+          distText=trig?'已触发固定止损':('还需跌 '+Math.max(0,retPct+8).toFixed(2)+'% 到 -8%');
+        }else if(s.id==='守本6%'&&bs.peakPx>0){
+          tag=tagLive;cur='回撤 '+ddPct.toFixed(2)+'%';distPct=Math.max(0,-ddPct+6);trig=(bs.peakGain<5)&&ddPct<=-6;
+          distText=(bs.peakGain>=5)?'已进守利档，本条不适用':(trig?'已触发守本':('还需回落 '+Math.max(0,-ddPct+6).toFixed(2)+'%（峰值 '+bs.peakPx.toFixed(3)+'）'));
+        }else if(s.id==='锁利4%'&&bs.peakPx>0){
+          tag=tagLive;cur='回撤 '+ddPct.toFixed(2)+'%';distPct=Math.max(0,-ddPct+4);trig=(bs.peakGain>=5)&&ddPct<=-4;
+          distText=(bs.peakGain<5)?('峰值未达5%，还差 '+(5-bs.peakGain).toFixed(2)+'%'):(trig?'已触发锁利':('还需回落 '+Math.max(0,-ddPct+4).toFixed(2)+'%（峰值 '+bs.peakPx.toFixed(3)+'）'));
         }else if(s.id==='跌破MA20'&&bs.ma20!=null){
           tag=tagLive;cur=px.toFixed(3);distPct=(px/bs.ma20-1)*100;trig=px<bs.ma20;
           distText=trig?'已跌破 MA20':('还需跌 '+Math.max(0,distPct).toFixed(2)+'% 破 MA20');
@@ -2485,7 +2491,7 @@ function renderRotLive(){
     html+=`<div class="note">当前空仓，无卖出条件需要判定。</div>`;
   }
 
-  html+=`<div class="live-foot">卖出执行口径：持仓期最高价回撤≥${PA.ddLimit||6}%（按收盘判定）或 收盘价跌破 MA${PA.maPeriod||20}，触发后转现金、<b>卖出后才按新信号切换</b>；买入价与信号日指标为买入当天历史快照，固定不变。<br>提示：<span class="src-tag src-live">实时</span>项随刷新按现价重算；<span class="src-tag src-snap">收盘快照</span>项来自 T-1 收盘、盘中不变；真实交易请以收盘后的看板信号与既定规则为准。</div>`+
+  html+=`<div class="live-foot">卖出执行口径（三段式）：收益≤−8%固定止损 / 浮盈&lt;5%且最高收盘价回撤≥6%守本 / 浮盈≥5%且最高收盘价回撤≥4%锁利，或收盘价跌破 MA${PA.maPeriod||20}；触发后转现金、<b>卖出后才按新信号切换</b>；买入价与信号日指标为买入当天历史快照，固定不变。<br>提示：<span class="src-tag src-live">实时</span>项随刷新按现价重算；<span class="src-tag src-snap">收盘快照</span>项来自 T-1 收盘、盘中不变；真实交易请以收盘后的看板信号与既定规则为准。</div>`+
     `</div>`;
   box.innerHTML=html;
 }
@@ -2563,7 +2569,7 @@ renderRotLive();
         rpsHoldCard(h,'基准+拦截版','var(--blue)',R.curve||[])+
         rpsHoldCard(hg,'高开+拦截版','var(--gold)',RG.curve||[])+
       `</div>`+
-      `<div class="note" style="margin-top:10px">卖出条件：持仓期最高价回撤 ≥6%（按收盘判定），或收盘价跌破 MA20；触发后转现金观望。信号日趋势分为<b>买入当天历史快照（固定不变）</b>，与下方「明日候选」当前实时趋势分日期不同、不可直接比较。</div>`;
+      `<div class="note" style="margin-top:10px">卖出条件（三段式）：固定止损−8% / 浮盈&lt;5%最高收盘价回撤≥6%守本 / 浮盈≥5%最高收盘价回撤≥4%锁利，或收盘价跌破 MA20；触发后转现金观望。信号日趋势分为<b>买入当天历史快照（固定不变）</b>，与下方「明日候选」当前实时趋势分日期不同、不可直接比较。</div>`;
     return;
   }
   const last=(R.trades||[])[0];
@@ -2614,7 +2620,7 @@ renderRotLive();
   const R0=D.replay, RG=D.replayGap, RT=D.replayTclose, RS=D.replaySwitch;
   if(!R0||!R0.curve||!R0.curve.length){el.innerHTML='<div style="color:var(--muted);font-size:12px">回测数据未生成，请运行 python engine_v2.py</div>';return;}
   const _meta=document.getElementById('replayMeta');
-  if(_meta){_meta.textContent=`趋势分选股 · 回撤6%/破MA20卖出 · ${R0.curve[0].date} 至 ${R0.curve[R0.curve.length-1].date} · ${D.poolSize} 只 ETF`;}
+  if(_meta){_meta.textContent=`趋势分选股 · 三段式风控/破MA20卖出 · ${R0.curve[0].date} 至 ${R0.curve[R0.curve.length-1].date} · ${D.poolSize} 只 ETF`;}
   // 时间区间定义: 用交易日数, ytd=今年来, custom=自定义日期
   const RANGES=[
     {k:'1w',n:5,label:'近一周'},
@@ -2664,7 +2670,7 @@ renderRotLive();
     : `<span class="tag" style="font-size:10px;padding:2px 7px">基准+拦截版</span>`;
   const rpsVerLabel=tradeMode==='gap'?'高开1%+前10涨幅15%拦截版（买入日高开>1%放弃 或 T日选中候选前10涨幅>15%信号作废）'
     : tradeMode==='tc'?'基准+T日收盘（前视理想）：买入价取信号日T日收盘价（假设约14:55出信号即按收盘价成交，含前视、仅作理论上限参考、不可实盘）；其余规则同基准版'
-    : tradeMode==='sw'?'基准+T日收盘+信号换仓（前视理想）：在T日收盘档基础上，每个交易日收盘算当日买入候选，候选≠持仓即收盘卖出并同价换入（原回撤6%/破MA20风控优先）；买入价=信号日T收盘（含前视、不可实盘），无新信号且未触发风控则继续持有'
+    : tradeMode==='sw'?'基准+T日收盘+信号换仓（前视理想）：在T日收盘档基础上，每个交易日收盘算当日买入候选，候选≠持仓即收盘卖出并同价换入（原三段式风控/破MA20优先）；买入价=信号日T收盘（含前视、不可实盘），无新信号且未触发风控则继续持有'
     :'基准+前10涨幅15%拦截版（不设高开过滤，仅拦截前10涨幅>15%的选中信号）';
   const full=R.curve;
   const curve=sliceCurve(full,range);
@@ -2807,7 +2813,7 @@ renderRotLive();
         <span class="px">买入 <b>${H.buy}</b> @ <b>${H.buy_px}</b></span>
         <span class="px">现价 <b>${curPx}</b><span style="font-size:10px;color:var(--muted)"> 区间末${endD}</span></span>
         <span class="px">持有 <b>${hd}</b> 个交易日</span>
-        <span class="px">止损线 <b>${stopPx}</b>（回撤6%）</span>
+        <span class="px">止损线 <b>${stopPx}</b>（最高收盘价回撤6%守本）</span>
       </div>
       ${sigBar(H)}
       <div style="color:var(--muted);margin-top:4px;font-size:11px">浮盈/现价按真实个券收盘价（区间末真实价，非账户权益口径）${peakV?' · 持仓期最高 '+peakV+' · 当前回撤 '+fmt(dd)+'%':''} · ${H.t0?'T+0 可当日回转':'T+1 次日才可卖'}${fromHolding?' · 区间末仍持有中':''}</div>
@@ -2821,7 +2827,7 @@ renderRotLive();
         <span class="px">买 <b>${t.buy}</b> @ <b>${t.buy_px}</b></span>
         <span class="px">卖 <b>${t.end}</b> @ <b>${sellPx}</b></span>
         <span class="px">持有 <b>${t.days}</b> 天</span>
-        <span class="px">卖出 <b style="color:${t.reason==='回撤6%'?'var(--green)':'var(--blue)'}">${t.reason||'—'}</b></span>
+        <span class="px">卖出 <b style="color:${(t.reason||'').indexOf('止损')>=0?'var(--green)':'var(--blue)'}">${t.reason||'—'}</b></span>
       </div>
       ${sigBar(t)}</div>`;
   }).join('');
@@ -2852,7 +2858,7 @@ renderRotLive();
       <b style="color:var(--green)">参考备用档（绿色虚线）= 基准+T日收盘+信号换仓（前视理想）</b> ·
       <span>区间收益 <b class="${cls(cumSW)}">${cumSW>0?'+':''}${fmt(cumSW)}%</b></span> ·
       <span>较基准版（${fmt(cum)}%）${cumSW-cum>=0?'+':''}${fmt(cumSW-cum)} 百分点</span>
-      <span style="color:var(--muted)">· 每日收盘算买入候选，候选≠持仓即收盘卖出并同价换入（原回撤6%/破MA20风控优先）；买入价=信号日T收盘（含前视、不可实盘），无新信号且未触发风控则继续持有。同日期对齐、各自起点归一</span>
+      <span style="color:var(--muted)">· 每日收盘算买入候选，候选≠持仓即收盘卖出并同价换入（原三段式风控/破MA20优先）；买入价=信号日T收盘（含前视、不可实盘），无新信号且未触发风控则继续持有。同日期对齐、各自起点归一</span>
     </div>`:'';
   const gapBlock=(R.gapLimit&&R.skippedGaps&&R.skippedGaps.length)?
     `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:9px 12px;margin:10px 0;font-size:12px">
@@ -2863,7 +2869,7 @@ renderRotLive();
   el.innerHTML=svg+
     `<div class="statline"><span>区间 <b>${startD} ~ ${endD}</b></span><span>区间收益 <b class="${cls(cum)}">${cum>0?'+':''}${fmt2(cum)}%</b></span><span>最大回撤 <b class="down">${fmt2(mdd)}%</b></span><span>轮次 <b>${statTrades.length}</b></span><span>胜率 <b>${fmt(winRate)}%</b></span><span>平均持仓 <b>${fmt(avgDays)}天</b></span></div>`+
     benchBlock+ovBlock+tcBlock+swBlock+gapBlock+
-    `<div class="note">买入：${R.buyRule}${R.gapLimit?`<br>追高过滤：开盘高开>${R.gapLimit}% 放弃`:''}${R.run10Limit>0?`<br>涨幅拦截：T日选中候选前10日涨幅>${R.run10Limit}% 则整条信号作废、保持空仓（不顺延、不当日回买）`:''}<br>卖出：${R.sellRule}（回撤6%按持仓期盘中最高价→当日收盘价判定，盘中插针收盘收回不卖；跌破MA20按收盘价判定）<br><span style="color:var(--ink)">红线=策略净值（空仓持币）${bSeries.length?'，彩色虚线=所选指数':''}${ovPts?'，金色虚线=叠加对照版':''}${tcPts?'，蓝色点线=T日收盘(前视理想)':''}${swPts?'，绿色虚线=信号换仓(前视理想)':''}</span></div>`+
+    `<div class="note">买入：${R.buyRule}${R.gapLimit?`<br>追高过滤：开盘高开>${R.gapLimit}% 放弃`:''}${R.run10Limit>0?`<br>涨幅拦截：T日选中候选前10日涨幅>${R.run10Limit}% 则整条信号作废、保持空仓（不顺延、不当日回买）`:''}<br>卖出：${R.sellRule}（peak 按持仓期最高收盘价→当日收盘价判定；跌破MA20按收盘价判定）<br><span style="color:var(--ink)">红线=策略净值（空仓持币）${bSeries.length?'，彩色虚线=所选指数':''}${ovPts?'，金色虚线=叠加对照版':''}${tcPts?'，蓝色点线=T日收盘(前视理想)':''}${swPts?'，绿色虚线=信号换仓(前视理想)':''}</span></div>`+
     `<div style="margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:13px">轮动明细</b>`+
       `<span class="tabs" id="rpsTradeTabs" style="display:inline-flex"><button data-tmode="orig" class="${tradeMode==='orig'?'on':''}">基准+拦截版</button><button data-tmode="gap" class="${tradeMode==='gap'?'on':''}">高开+拦截版（防追高）</button>${hasTC?`<button data-tmode="tc" class="${tradeMode==='tc'?'on':''}">基准+T日收盘（前视理想）</button>`:''}${hasSW?`<button data-tmode="sw" class="${tradeMode==='sw'?'on':''}">基准+T日收盘+信号换仓（前视理想）</button>`:''}</span>`+
       `<span style="font-size:11px;color:var(--muted)">${rpsVerLabel} · 卖出日在区间内或区间末持有，最近16轮；跨区间买入轮次标注「区间内收益」</span></div>`+(hld+trades||'<div class="note">该区间无交易</div>')+
@@ -3030,19 +3036,24 @@ function renderMomLive(){
         }else if(s.id==='趋势3'&&bs.p20s>0){
           tag=tagLive;cur=(m1s>0?'+':'')+m1s.toFixed(2)+'%';distPct=m1s;trig=m1s<0;
           distText=trig?'20日涨幅已转负':('还需回落 '+Math.max(0,m1s).toFixed(2)+'% 才转负');
-        }else if(s.id==='风控6'&&bs.buyPx>0){
+        }else if(s.id==='固定止损'&&bs.buyPx>0){
           tag=tagLive;cur=(retPct>0?'+':'')+retPct.toFixed(2)+'%';distPct=retPct+8;trig=retPct<=-8;
           distText=trig?'已触及固定止损':('还需跌 '+Math.max(0,distPct).toFixed(2)+'% 到 -8%');
-        }else if(s.id==='风控7'){
+        }else if(s.id==='守本6%'){
+          tag=SRCMIX;
+          const peakOk=bs.peakGain>=5,ddOk=ddPct<=-6;trig=(!peakOk)&&ddOk;
+          cur='峰值'+(bs.peakGain>=0?'+':'')+bs.peakGain.toFixed(1)+'%/回撤'+ddPct.toFixed(2)+'%';
+          distText=peakOk?'已进守利档，本条不适用':(ddOk?'已触发守本':('还需回落 '+Math.max(0,-6-ddPct).toFixed(2)+'% 到 -6%'));
+        }else if(s.id==='锁利4%'){
           tag=SRCMIX;
           const peakOk=bs.peakGain>=5,ddOk=ddPct<=-4;trig=peakOk&&ddOk;
           cur='峰值'+(bs.peakGain>=0?'+':'')+bs.peakGain.toFixed(1)+'%/回撤'+ddPct.toFixed(2)+'%';
           if(!peakOk)distText='峰值未达5%，还差'+(5-bs.peakGain).toFixed(2)+'%';
-          else distText=ddOk?'已触发移动止盈':('峰值已达标，回撤还需扩大 '+Math.max(0,-4-ddPct).toFixed(2)+'% 到 -4%');
+          else distText=ddOk?'已触发锁利':('峰值已达标，回撤还需扩大 '+Math.max(0,-4-ddPct).toFixed(2)+'% 到 -4%');
         }
         const rowCls=trig?'touch':(s.switched?'':'off');
         const w=distPct==null?0:Math.max(4,100-Math.min(100,Math.abs(Number(distPct))*3));
-        const streak=String(s.id||'').indexOf('风控')===0
+        const streak=String(s.id||'').indexOf('趋势')===0||String(s.id||'').indexOf('相对')===0
           ? '<span class="ls-streak s0">即时判定</span>'
           : `<span class="ls-streak s${Math.min(s.streak||0,2)}">${s.switched?`连续 ${s.streak||0}/${s.need||'-'}`:'未启用'}</span>`;
         return `<div class="live-sell ${rowCls}"><span class="ls-id">${s.id}</span>`+
@@ -3155,7 +3166,7 @@ renderMomLive();
       '<div style="font-size:11px;line-height:1.9;color:var(--muted);margin-top:8px">'+
       '<b style="color:var(--ink)">五指标横截面评分（0–100）</b>：M1=20日涨幅、M2=价格/MA20−1、M3=价格/MA20(t−5)−1、M4=MA20/MA60−1、M5=MA20/MA60(t−5)−1；每日对全池合格ETF各自排百分位(并列取平均)，按权重 30%/15%/10%/30%/15% 加权得总分。<br>'+
       '<b style="color:var(--ink)">绝对动量（开仓过滤）</b>：评分≥75 且同时满足 5 条——20日涨幅&gt;0、价格&gt;MA20、MA20&gt;MA60、价格&gt;MA20(t−5)、MA20&gt;MA60(t−5)。全按评分降序取第一个全部通过的ETF；<b>高溢价剔除</b>：溢价率＝收盘价/单位净值−1，&gt;5% 的候选剔除后顺延下一名（净值缺失不过滤）。<br>'+
-      '<b style="color:var(--ink)">平仓 7 条件</b>：趋势1 连续2日收盘&lt;MA20；趋势2 连续2日MA20&lt;MA60；趋势3 连续2日20日涨幅&lt;0；相对4 连续2日排名跌出前3；相对5 连续2日评分&lt;65；风控6 固定止损−8%（独立触发）；风控7 移动止盈(浮盈曾达5%且从最高收盘回撤4%)。<br>'+
+      '<b style="color:var(--ink)">平仓条件</b>：趋势1 连续2日收盘&lt;MA20；趋势2 连续2日MA20&lt;MA60；趋势3 连续2日20日涨幅&lt;0；相对4 连续2日排名跌出前3；相对5 连续2日评分&lt;65；三段式风控：固定止损−8%（兜底）/ 浮盈&lt;5%且最高收盘回撤≥6%守本 / 浮盈≥5%且最高收盘回撤≥4%锁利。<br>'+
       '<b style="color:var(--ink)">交易规则</b>：买入＝T日收盘出信号→T+1开盘成交；卖出＝平仓条件触发当日收盘价成交（2026-12-12改为与RPS轮动一致）；单ETF 100%仓，无合格标的则空仓持币；成交价含 0.05% 滑点，佣金万2.5（最低5元）。'+
       '</div></details>';
   }
@@ -3520,9 +3531,9 @@ renderMomLive();
     }
     document.getElementById('momTrades').innerHTML=(cards||'<div class="note">暂无成交轮次</div>')+
       skipBlock+(rounds.length>24?`<div class="note">共 ${rounds.length} 轮，仅展示最近 24 轮</div>`:'');
-    const verTxt=isSW?'基准+T日收盘+信号换仓（前视理想·参考备用，含前视不可实盘：每日收盘算买入候选，候选≠持仓即同日收盘卖出+同价换入；原7条平仓优先保留，买入价=信号日T收盘、买入日期也记T，无新信号且未触发平仓则继续持有）':isTC?'基准+T日收盘（前视理想·参考备用，含前视不可实盘：同日换仓——卖出当日收盘成交后同日生成买单、买入价=卖出当日T收盘、买入日期也记T，与RPS T日收盘档节奏一致）':isGap?'高开1% + 前10日涨幅>15%拦截版（双重防追高：买入日开盘高开>1%放弃；或T日选中候选前10涨幅>15%信号作废）':'基准版（不设高开过滤、不设涨幅拦截）';
+    const verTxt=isSW?'基准+T日收盘+信号换仓（前视理想·参考备用，含前视不可实盘：每日收盘算买入候选，候选≠持仓即同日收盘卖出+同价换入；原平仓条件（趋势1-5+三段式风控）优先保留，买入价=信号日T收盘、买入日期也记T，无新信号且未触发平仓则继续持有）':isTC?'基准+T日收盘（前视理想·参考备用，含前视不可实盘：同日换仓——卖出当日收盘成交后同日生成买单、买入价=卖出当日T收盘、买入日期也记T，与RPS T日收盘档节奏一致）':isGap?'高开1% + 前10日涨幅>15%拦截版（双重防追高：买入日开盘高开>1%放弃；或T日选中候选前10涨幅>15%信号作废）':'基准版（不设高开过滤、不设涨幅拦截）';
     document.getElementById('momTradesNote').innerHTML=`当前显示：<b>${verTxt}</b>${rangeNote} · 共 ${rounds.length} 轮（买入→卖出配对，最新在前），其中已完成 ${rounds.filter(r=>!r.viewHolding).length} 轮、区间末持有 ${rounds.filter(r=>r.viewHolding).length} 轮。`+
-      (isSW?`明细口径：<b>买入信号</b>=每日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=信号日T收盘价（同日换仓：卖出当日收盘成交后同日即买、买卖同价不空仓；含前视不可实盘，信号日=成交日=同一天）；<b>卖出成交</b>=当日收盘价（原7条平仓优先 <b>或</b> 当日买入候选≠持仓触发信号切换，与信号日同一天）；<b>卖出原因</b>=7条平仓条件之一 或「信号切换→新标的」。`:isTC?`明细口径：<b>买入信号</b>=当日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=信号日T收盘价（同日换仓：卖出当日收盘成交后同日即买、买卖同价不空仓；含前视不可实盘，信号日=成交日=同一天）；<b>卖出成交</b>=平仓条件触发当日收盘价（与信号日同一天）；<b>卖出原因</b>=7条平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 风控6止损 / 风控7移动止盈）。`:`明细口径：<b>买入信号</b>=T日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=T+1开盘（信号日与成交日为相邻两个交易日，不要混为一天）；<b>卖出成交</b>=平仓条件触发当日收盘价（与信号日同一天，非T+1；2026-12-12起与RPS轮动一致）；<b>卖出原因</b>=7条平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 风控6止损 / 风控7移动止盈）。`)+
+      (isSW?`明细口径：<b>买入信号</b>=每日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=信号日T收盘价（同日换仓：卖出当日收盘成交后同日即买、买卖同价不空仓；含前视不可实盘，信号日=成交日=同一天）；<b>卖出成交</b>=当日收盘价（原平仓条件（趋势1-5+三段式风控）优先 <b>或</b> 当日买入候选≠持仓触发信号切换，与信号日同一天）；<b>卖出原因</b>=平仓条件之一 或「信号切换→新标的」。`:isTC?`明细口径：<b>买入信号</b>=当日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=信号日T收盘价（同日换仓：卖出当日收盘成交后同日即买、买卖同价不空仓；含前视不可实盘，信号日=成交日=同一天）；<b>卖出成交</b>=平仓条件触发当日收盘价（与信号日同一天）；<b>卖出原因</b>=平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 固定止损−8% / 守本6% / 锁利4%）。`:`明细口径：<b>买入信号</b>=T日收盘确认（评分≥75且5项绝对动量全过、按评分降序取首个合格标的），<b>买入成交</b>=T+1开盘（信号日与成交日为相邻两个交易日，不要混为一天）；<b>卖出成交</b>=平仓条件触发当日收盘价（与信号日同一天，非T+1；2026-12-12起与RPS轮动一致）；<b>卖出原因</b>=平仓条件之一（趋势1-3连续2日 / 相对4-5连续2日 / 固定止损−8% / 守本6% / 锁利4%）。`)+
       `<b>收益</b>=无费口径整轮收益（无滑点卖原价÷无滑点买原价−1，已剔除滑点，与页面展示的买入/卖出价自洽；如513290显示+1.27%）；<b>买入/卖出价</b>=无滑点原价（如收盘1.996而非含滑点1.9950）。区间明细按<b>卖出日</b>筛选（跨区间买入的轮次也会列出并标注"区间内收益"=区间起点权益→卖出日权益，与曲线同口径）；<b>持有中</b>浮盈/现价=区间末真实个券收盘价算（非账户权益口径）。全部成交 ${allTrades.length} 条（成功 ${okN} 条），失败因停牌/涨跌停/缺价保留持仓，下一交易日继续处理。`+
       (isSW?`<br><b style="color:var(--green)">参考档说明</b>：本档在 T 日收盘档基础上<b>再加信号换仓</b>——每个交易日收盘算当日买入候选，候选≠持仓即当日收盘卖出、同价换入（买入价=信号日 T 收盘、买入日期记为 T）；原 7 条平仓条件优先保留，无新信号且未触发平仓则继续持有（假设约14:55出信号即按收盘成交，<b>含前视、仅理论上限参考、不可实盘</b>，与 RPS「基准+T日收盘+信号换仓」档节奏一致）；现役口径仍为 T+1 开盘买。`:isTC?`<br><b style="color:var(--blue)">参考档说明</b>：本档<b>同日换仓</b>——卖出当日收盘价成交后立即用当日信号生成买单、买入价=卖出当日 T 收盘价、买入日期也记为 T（假设约14:55出信号即按收盘成交，<b>含前视、仅理论上限参考、不可实盘</b>，与 RPS「基准+T日收盘」档节奏一致）；卖出/平仓规则与基准版完全相同，现役口径仍为 T+1 开盘买。`:'');
   };

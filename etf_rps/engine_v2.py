@@ -379,7 +379,7 @@ def nav_premium(code, date, px):
     return (px / nav - 1) * 100 if nav > 0 else None
 
 
-def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None, trend_data=None, run10_limit=0, rank_exit_need=0, buy_px_mode='T1_open', switch_signal=False):
+def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None, trend_data=None, run10_limit=0, rank_exit_need=0, buy_px_mode='T1_open', switch_signal=False, exit_mode='b_stage'):
     """轮动策略: 买RPS20>95 & RPS60>80 & 连续3日进RPS20前5; 卖回撤6%或跌破MA20
     候选排序=趋势分(原站口径): RPS20×连续(RPS20>=90)天数 + RPS20×连续前10天数×0.5
     gap_limit>0 时, 买入日高开超过前收盘 gap_limit% 则放弃信号(T+1防追高)
@@ -392,7 +392,13 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
       若候选代码≠当前持仓代码则触发卖出(原风控回撤6%/破MA20优先, 均未触发才看信号切换), 卖出当日
       收盘即生成买单、次日按 buy_px_mode 成交(T_close档=卖出当日T收盘, 买卖同价、不空仓);
       无新信号且未触发风控则继续持有。须与 buy_px_mode='T_close' 同用, 仅前视理论上限、不可实盘。
-      默认False=关闭, 基准/高开/T日收盘三版行为完全不变。"""
+      默认False=关闭, 基准/高开/T日收盘三版行为完全不变。
+    exit_mode='b_stage' 时(2026-12-20 新增对照档), 把"回撤6%"替换为三段式移动退出:
+      ① 任意时点 收益≤-8% → 固定止损-8%(保命底线, 优先级最高);
+      ② 浮盈<5% 且 收盘价peak回撤≥6% → 守本退出(peak用最高收盘价, 不用盘中high, 防插针误杀);
+      ③ 浮盈≥5% 且 收盘价peak回撤≥4% → 锁利退出(移动止盈收紧)。
+      其余卖出(跌破MA20/排名/信号切换)与买入信号完全不变。
+      2026-12-20 用户拍板: 默认值改为 b_stage 作为现役口径; 'legacy'=旧回撤6%仅供对照。"""
     out_path = out_path or (REPLAY_GAP_CACHE if gap_limit else REPLAY_CACHE)
     if trend_data is None:
         trend_data = precompute_trend(snapshots)
@@ -477,6 +483,25 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
             })
         return None
 
+    def _check_move_exit(price_now, buy_px, peak):
+        """移动退出判定: legacy=现役盘中peak回撤6%; b_stage=三段式收盘peak退出。
+        两段只替换"回撤"这一条, 不碰MA20/排名/信号切换(由调用方 elif 链负责)。"""
+        if not price_now or not peak or peak <= 0:
+            return False, ''
+        if exit_mode != 'b_stage':
+            if (peak - price_now) / peak >= 0.06:
+                return True, '回撤6%'
+            return False, ''
+        ret = price_now / buy_px - 1 if buy_px else 0
+        dd = (peak - price_now) / peak
+        if ret <= -0.08:
+            return True, '固定止损-8%'
+        if ret < 0.05 and dd >= 0.06:
+            return True, '守本6%(收盘peak)'
+        if ret >= 0.05 and dd >= 0.04:
+            return True, '锁利4%(收盘peak)'
+        return False, ''
+
     for i, snap in enumerate(snapshots):
         date = snap['date']
         price = snap['px']
@@ -519,8 +544,10 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                 switches.append({'date': date, 'from': '现金', 'to': c,
                                  'name': names.get(c, c), 'type': '买入股票ETF'})
                 t0flag = is_t0(c, names.get(c, c))
+                # b_stage 档: peak 用收盘价(买入日收盘), 不用盘中high, 防插针误杀
+                _init_peak = px if exit_mode == 'b_stage' else max(px, high.get(c, px))
                 holding = {'code': c, 'name': names.get(c, c), 'buy': buy_date,
-                           'buy_px': px, 'peak': max(px, high.get(c, px)),
+                           'buy_px': px, 'peak': _init_peak,
                            'i': i, 't0': t0flag, 'status': '持有中',
                            'gapPct': round(gap_pct, 2)}
                 holding.update(pending['sig'])   # 把T日信号快照带入持仓记录
@@ -547,7 +574,8 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
             c = holding['code']
             cur_px = price.get(c)
             peak = holding['peak']
-            hi = high.get(c, cur_px)
+            # b_stage 档: peak 只认最高收盘价; legacy 档维持盘中high口径
+            hi = cur_px if exit_mode == 'b_stage' else high.get(c, cur_px)
             if hi and hi > peak:
                 holding['peak'] = peak = hi
             sell = False
@@ -558,8 +586,9 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                 rank_streak = rank_streak + 1 if _rk > 3 else 0
             can_sell = holding.get('t0', False) or i > holding['i']
             if can_sell:
-                if cur_px and peak > 0 and (peak - cur_px) / peak >= 0.06:
-                    sell = True; reason = '回撤6%'
+                _mv_sell, _mv_reason = _check_move_exit(cur_px, holding['buy_px'], peak)
+                if _mv_sell:
+                    sell = True; reason = _mv_reason
                 elif c in ma and cur_px and cur_px < ma[c]:
                     sell = True; reason = '跌破MA20'
                 elif rank_exit_need > 0 and rank_streak >= rank_exit_need:
@@ -733,11 +762,13 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
         'buyRule': ('RPS20>95，RPS60>80，且连续3个交易日进入RPS20前5；多只合格时按趋势分最高选取（原站口径）；'
                     '信号日溢价>5%剔除后顺延下一名' +
                     ('；选中候选前10日涨幅>%g%%则整条信号作废、保持空仓（不顺延、不当日回买）' % run10_limit if run10_limit > 0 else '')),
-        'sellRule': ('回撤6%或跌破20日均线任一触发即退出；'
+        'sellRule': (('固定止损-8% / 浮盈<5%收盘peak回撤6%守本 / 浮盈≥5%收盘peak回撤4%锁利(三段式)任一触发即退出；'
+                      if exit_mode == 'b_stage' else '回撤6%或跌破20日均线任一触发即退出；')
                      + (f'或趋势分全池排名连续{rank_exit_need}日跌出前3即卖出换可下单第一；' if rank_exit_need > 0 else '')
                      + '空仓期持币观望'),
         'selectRule': '趋势分 = RPS20×连续(RPS20≥90)天数 + RPS20×连续前10天数×0.5',
         'gapLimit': gap_limit,
+        'exitMode': exit_mode,
         'buyPxMode': buy_px_mode,
         'buyPxLabel': {'T1_open': 'T+1开盘价', 'T1_close': 'T+1收盘价',
                        'T1_ohlc': 'T+1均价', 'T_close': 'T日收盘价(前视理想)'}.get(buy_px_mode, buy_px_mode),

@@ -7,7 +7,10 @@ from premium_filter import PremiumFilter
 
 
 class SignalEngine:
-    def __init__(self, cfg=None, dm=None, run10_limit=0):
+    # exit_mode: 'legacy'=现役风控7(收盘peak, 需浮盈≥5%才启动, 回撤4%);
+    #            'b_stage'=三段式(固定止损-8%兜底 + 浮盈<5%收盘peak回撤6%守本 + 浮盈≥5%收盘peak回撤4%锁利)
+    def __init__(self, cfg=None, dm=None, run10_limit=0, exit_mode='b_stage'):
+        self.exit_mode = exit_mode
         self.cfg = cfg or load_config()
         self.ex = self.cfg['exit']
         # 高溢价过滤：dm缺失时保持旧行为（兼容隔离实验脚本）
@@ -73,13 +76,26 @@ class SignalEngine:
         # 风控条件（独立，无需连续2日，优先级高）
         buy_px = position.buy_price
         ret = p / buy_px - 1
-        if ret <= self.ex['stop_loss']:
-            reasons.append(f"风控6:固定止损{ret*100:.1f}%≤{self.ex['stop_loss']*100:.0f}%")
         tt = self.ex['trailing_take_profit']
+        # peak_close 口径两档一致: 都取最高收盘价(动量现役本就是收盘peak, 不用盘中high)
         peak = max(position.peak_close or buy_px, p)
         position.peak_close = peak
-        if peak / buy_px - 1 >= tt['trigger_gain'] and p / peak - 1 <= -tt['drawdown']:
-            reasons.append(f"风控7:移动止盈(浮盈曾达{tt['trigger_gain']*100:.0f}%,回撤{(p/peak-1)*100:.1f}%)")
+        if self.exit_mode == 'b_stage':
+            # 三段式替换风控7(风控6固定止损保留, 作为-8%兜底优先级最高)
+            if ret <= self.ex['stop_loss']:
+                reasons.append(f"配法-固定止损{ret*100:.1f}%≤{self.ex['stop_loss']*100:.0f}%")
+            gain = peak / buy_px - 1
+            dd = p / peak - 1
+            if gain < tt['trigger_gain'] and dd <= -0.06:
+                reasons.append(f"配法-守本6%(浮盈{gain*100:.1f}%,回撤{dd*100:.1f}%)")
+            elif gain >= tt['trigger_gain'] and dd <= -tt['drawdown']:
+                reasons.append(f"配法-锁利4%(浮盈{gain*100:.1f}%,回撤{dd*100:.1f}%)")
+        else:
+            # 现役风控7: 必须先浮盈≥5%才启动, 回撤4%触发
+            if ret <= self.ex['stop_loss']:
+                reasons.append(f"风控6:固定止损{ret*100:.1f}%≤{self.ex['stop_loss']*100:.0f}%")
+            if peak / buy_px - 1 >= tt['trigger_gain'] and p / peak - 1 <= -tt['drawdown']:
+                reasons.append(f"风控7:移动止盈(浮盈曾达{tt['trigger_gain']*100:.0f}%,回撤{(p/peak-1)*100:.1f}%)")
         return len(reasons) > 0, reasons
 
     def find_entry(self, rank_map, ie, date):

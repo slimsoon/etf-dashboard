@@ -15,7 +15,7 @@ class BacktestEngine:
     """gap_limit>0: T+1开盘相对T日收盘高开超过该百分比则放弃买入(防追高)。
     口径与轮动策略 replay 的 gapLimit 一致。默认0 = 原V1.1基准，行为不变。"""
 
-    def __init__(self, cfg=None, gap_limit=0, out_subdir=None, run10_limit=0):
+    def __init__(self, cfg=None, gap_limit=0, out_subdir=None, run10_limit=0, exit_mode='b_stage'):
         self.cfg = cfg or load_config()
         self.gap_limit = float(gap_limit or 0)
         self.out_subdir = out_subdir
@@ -23,7 +23,7 @@ class BacktestEngine:
         self.dm = DataManager(self.cfg)
         self.ie = IndicatorEngine(self.dm, self.cfg)
         # run10_limit: 前10日涨幅拦截阈值(0=不启用)。高开版=15.0, 基准版维持0。
-        self.se = SignalEngine(self.cfg, self.dm, run10_limit=run10_limit)
+        self.se = SignalEngine(self.cfg, self.dm, run10_limit=run10_limit, exit_mode=exit_mode)
         self.premium_filtered = []
         self.pos = Position(self.cfg)
         self.exec = ExecutionEngine(self.cfg)

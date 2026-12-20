@@ -4,7 +4,8 @@
 
 复用现役 DataManager / IndicatorEngine / PremiumFilter，口径与回测 100% 一致。
 - 买入：末日截面第一 + 入场6条检查（评分≥75、5项绝对动量、溢价≤5%）
-- 卖出：持仓7条逐条状态/连续天数/触发距离（趋势1-5连续2日，风控6-7独立）
+- 卖出：趋势1-5连续2日 + 三段式风控(固定止损-8% / 浮盈<5%收盘peak回撤6%守本 / 浮盈≥5%收盘peak回撤4%锁利)
+  （2026-12-20 用户拍板: 风控7替换为三段式, 风控6固定止损保留为兜底, 与 signal_engine b_stage 一致）
 输出 data/live_signals.json 供看板展示。只读，不写任何回测CSV。
 """
 import os, sys, json, csv, time
@@ -143,6 +144,7 @@ def main():
               'holding': H, 'buy': None, 'sells': [], 'params': {
                   'need': need, 'stopLoss': ex['stop_loss'],
                   'trigGain': tt['trigger_gain'], 'drawdown': tt['drawdown'],
+                  'exitMode': 'b_stage', 'guardDD': 0.06,
                   'scoreMin': cfg['entry']['min_score'],
                   'rankOut': conds['rank_out_of_top'], 'scoreBelow': conds['score_below'],
                   'premium': cfg['premium_filter']['threshold']}}
@@ -269,16 +271,24 @@ def main():
                     cons_last.get('score_low', 0) >= need,
                     None, '%.1f' % score, '%d' % conds['score_below'],
                     ('已低于' if score < conds['score_below'] else '还需跌 %.1f 分到 %d' % (score - conds['score_below'], conds['score_below']))),
-                row('风控6', '固定止损 ≤ %.0f%%' % (ex['stop_loss'] * 100), True, 0,
+                row('固定止损', '固定止损 ≤ -8%（兜底）', True, 0,
                     ret / 100 <= ex['stop_loss'],
                     d_t6, '%+.2f%%' % ret, '%.0f%%' % (ex['stop_loss'] * 100),
                     ('已触发止损' if d_t6 == 0 else '还需跌 %.2f%% 到 -%.0f%%' % (d_t6, abs(ex['stop_loss'] * 100)))),
-                row('风控7', '移动止盈(峰值≥%.0f%%,回撤≥%.0f%%)' % (tt['trigger_gain'] * 100, tt['drawdown'] * 100), True, 0,
+                row('守本6%', '浮盈<5%：收盘peak回撤 ≥ 6%', True, 0,
+                    (not peak_ok) and cur_dd / 100 <= -0.06,
+                    (max(0.0, 6.0 - abs(cur_dd)) if not peak_ok else None),
+                    '峰值%+.1f%%/回撤%+.1f%%' % (peak_gain, cur_dd),
+                    '浮盈<5% 且 回撤≥6%',
+                    (('已进守利档(峰值≥5%)，本条不适用' if peak_ok else
+                      ('已触发（守本）' if cur_dd / 100 <= -0.06 else
+                       '还需回落 %.2f%% 到 -6%%' % max(0.0, 6.0 - abs(cur_dd)))))),
+                row('锁利4%', '浮盈≥5%：收盘peak回撤 ≥ 4%', True, 0,
                     trig7,
                     d_t7, '峰值%+.1f%%/回撤%+.1f%%' % (peak_gain, cur_dd),
-                    '峰值≥%.0f%%,回撤≤-%.0f%%' % (tt['trigger_gain'] * 100, tt['drawdown'] * 100),
+                    '峰值≥5% 且 回撤≥4%',
                     (('峰值未达5%%，还差%.1f%%' % d_t7) if not peak_ok
-                     else ('已触发移动止盈' if trig7 else '峰值已达标，回撤还需扩大 %.2f%% 到 -%.0f%%' % (d_t7, tt['drawdown'] * 100)))),
+                     else ('已触发（锁利）' if trig7 else '峰值已达标，回撤还需扩大 %.2f%% 到 -4%%' % d_t7))),
             ]
             result['position'] = {'name': names.get(code, code), 'price': round(p, 4),
                                   'buyPx': round(buy_px, 4), 'retPct': round(ret, 2),
