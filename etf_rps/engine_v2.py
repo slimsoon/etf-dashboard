@@ -395,8 +395,9 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
       默认False=关闭, 基准/高开/T日收盘三版行为完全不变。
     exit_mode='b_stage' 时(2026-12-20 新增对照档), 把"回撤6%"替换为三段式移动退出:
       ① 任意时点 收益≤-8% → 固定止损-8%(保命底线, 优先级最高);
-      ② 浮盈<5% 且 收盘价peak回撤≥6% → 守本退出(peak用最高收盘价, 不用盘中high, 防插针误杀);
-      ③ 浮盈≥5% 且 收盘价peak回撤≥4% → 锁利退出(移动止盈收紧)。
+      ② 峰值浮盈<5% 且 收盘价peak回撤≥6% → 守本退出(peak用最高收盘价, 不用盘中high, 防插针误杀);
+      ③ 峰值浮盈≥5% 且 收盘价peak回撤≥4% → 锁利退出(移动止盈收紧)。
+      分档依据=峰值浮盈(gain=peak/买入价-1), 非当前收益(ret); 2026-12-20 修正为与动量引擎/实时信号/计算器统一。
       其余卖出(跌破MA20/排名/信号切换)与买入信号完全不变。
       2026-12-20 用户拍板: 默认值改为 b_stage 作为现役口径; 'legacy'=旧回撤6%仅供对照。"""
     out_path = out_path or (REPLAY_GAP_CACHE if gap_limit else REPLAY_CACHE)
@@ -493,12 +494,13 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                 return True, '回撤6%'
             return False, ''
         ret = price_now / buy_px - 1 if buy_px else 0
+        gain = peak / buy_px - 1 if buy_px else 0  # 峰值浮盈: 守本/锁利分档依据(与动量引擎/实时信号/计算器统一, 2026-12-20 修正)
         dd = (peak - price_now) / peak
-        if ret <= -0.08:
+        if ret <= -0.08:  # 固定止损按当前收益, 三口径一致
             return True, '固定止损-8%'
-        if ret < 0.05 and dd >= 0.06:
+        if gain < 0.05 and dd >= 0.06:
             return True, '守本6%(收盘peak)'
-        if ret >= 0.05 and dd >= 0.04:
+        if gain >= 0.05 and dd >= 0.04:
             return True, '锁利4%(收盘peak)'
         return False, ''
 
