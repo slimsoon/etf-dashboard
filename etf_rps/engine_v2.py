@@ -380,7 +380,7 @@ def nav_premium(code, date, px):
 
 
 def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None, trend_data=None, run10_limit=0, rank_exit_need=0, buy_px_mode='T1_open', switch_signal=False, exit_mode='b_stage'):
-    """轮动策略: 买RPS20>95 & RPS60>80 & 连续3日进RPS20前5; 卖回撤6%或跌破MA20
+    """轮动策略: 买RPS20>95 & RPS60>80 & 连续3日进RPS20前5; 卖三段式风控或跌破MA20(现役)
     候选排序=趋势分(原站口径): RPS20×连续(RPS20>=90)天数 + RPS20×连续前10天数×0.5
     gap_limit>0 时, 买入日高开超过前收盘 gap_limit% 则放弃信号(T+1防追高)
     run10_limit>0 时, T日选中候选前10日涨幅>run10_limit% 则整条信号作废(保持空仓、不顺延、不当日回买)
@@ -389,7 +389,7 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
       卖出当日盘后即挂下一笔买单、选可下单第一, T+1开盘成交(换仓不空仓)。
       默认0=关闭, 现有基准/高开两版行为完全不变。
     switch_signal>0 时(2026-12-19 新增, 参考备用档), 叠加"信号换仓": 每个交易日收盘都算当日买入候选,
-      若候选代码≠当前持仓代码则触发卖出(原风控回撤6%/破MA20优先, 均未触发才看信号切换), 卖出当日
+      若候选代码≠当前持仓代码则触发卖出(现役三段式风控/破MA20优先, 均未触发才看信号切换), 卖出当日
       收盘即生成买单、次日按 buy_px_mode 成交(T_close档=卖出当日T收盘, 买卖同价、不空仓);
       无新信号且未触发风控则继续持有。须与 buy_px_mode='T_close' 同用, 仅前视理论上限、不可实盘。
       默认False=关闭, 基准/高开/T日收盘三版行为完全不变。
@@ -484,7 +484,7 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
         return None
 
     def _check_move_exit(price_now, buy_px, peak):
-        """移动退出判定: legacy=现役盘中peak回撤6%; b_stage=三段式收盘peak退出。
+        """移动退出判定: b_stage=现役三段式收盘peak退出(default); legacy=旧盘中peak回撤6%(仅对照)。
         两段只替换"回撤"这一条, 不碰MA20/排名/信号切换(由调用方 elif 链负责)。"""
         if not price_now or not peak or peak <= 0:
             return False, ''
@@ -598,7 +598,7 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                 elif switch_signal:
                     # 信号切换(参考备用档): 当日买入候选≠当前持仓 → 收盘卖出, 当日同口径重挂买单,
                     # 次日按 buy_px_mode 成交(T_close档=卖出当日T收盘, 买卖同价、不空仓)。
-                    # 原风控(回撤6%/破MA20)优先, 均未触发才看信号切换; 受同一T+1约束。
+                    # 现役风控(三段式/破MA20)优先, 均未触发才看信号切换; 受同一T+1约束。
                     _cand = _pick_candidate(i, snap, record=False)
                     if _cand and _cand[0] != c:
                         sell = True
@@ -945,7 +945,7 @@ def main():
     print(f'[replay-tclose 前视理想] {replay_tclose["rounds"]}轮 | 累计{replay_tclose["cumulative"]}% | '
           f'回撤{replay_tclose["maxDrawdown"]}% | T日收盘买(前视)')
     # 基准+T日收盘+信号换仓(前视理想)档: 在T_close档基础上叠加"信号切换"——
-    # 每个交易日收盘算当日买入候选, 候选代码≠持仓即卖出(原风控回撤6%/破MA20优先),
+    # 每个交易日收盘算当日买入候选, 候选代码≠持仓即卖出(现役三段式风控/破MA20优先),
     # 当日同价换入(T收盘), 无新信号且未触发风控则继续持有。含前视、仅理论上限参考、不可实盘。
     replay_switch = build_replay(snaps, names, codes, trend_data=trend_data,
                                  run10_limit=RUN10_LIMIT, buy_px_mode='T_close',

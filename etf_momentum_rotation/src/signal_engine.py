@@ -7,8 +7,8 @@ from premium_filter import PremiumFilter
 
 
 class SignalEngine:
-    # exit_mode: 'legacy'=现役风控7(收盘peak, 需浮盈≥5%才启动, 回撤4%);
-    #            'b_stage'=三段式(固定止损-8%兜底 + 浮盈<5%收盘peak回撤6%守本 + 浮盈≥5%收盘peak回撤4%锁利)
+    # exit_mode: 'b_stage'=现役三段式(固定止损-8%兜底 + 浮盈<5%收盘peak回撤6%守本 + 浮盈≥5%收盘peak回撤4%锁利);
+    #            'legacy'=旧风控7(收盘peak, 需浮盈≥5%才启动, 回撤4%, 仅对照)
     def __init__(self, cfg=None, dm=None, run10_limit=0, exit_mode='b_stage'):
         self.exit_mode = exit_mode
         self.cfg = cfg or load_config()
@@ -91,7 +91,7 @@ class SignalEngine:
             elif gain >= tt['trigger_gain'] and dd <= -tt['drawdown']:
                 reasons.append(f"配法-锁利4%(浮盈{gain*100:.1f}%,回撤{dd*100:.1f}%)")
         else:
-            # 现役风控7: 必须先浮盈≥5%才启动, 回撤4%触发
+            # 旧口径风控7(仅对照): 必须先浮盈≥5%才启动, 回撤4%触发
             if ret <= self.ex['stop_loss']:
                 reasons.append(f"风控6:固定止损{ret*100:.1f}%≤{self.ex['stop_loss']*100:.0f}%")
             if peak / buy_px - 1 >= tt['trigger_gain'] and p / peak - 1 <= -tt['drawdown']:
