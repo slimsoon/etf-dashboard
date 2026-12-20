@@ -1520,8 +1520,20 @@ def load_momentum_results(names=None):
 
 # ---------------- HTML 渲染 ----------------
 def render_html(d):
+    import html as _html
     data_json = json.dumps(d, ensure_ascii=False).replace('</', '<\\/')
     html = HTML_TPL.replace('__DATA__', data_json)
+    # 2026-12-20: 内嵌「ETF卖出条件计算器(个人成本版)」到 主题地图 与 历史日报归档 之间。
+    #   计算器是自带 :root/.up/.down 样式的完整 HTML, 直接内联会污染看板, 故整页放进 iframe
+    #   srcdoc 隔离样式与脚本; 用 html.escape 转义后作为属性值, 保持单文件 + 离线可看。
+    _calc_path = os.path.join(BASE, 'sell_calculator_src.html')
+    try:
+        with open(_calc_path, encoding='utf-8') as _f:
+            _calc_esc = _html.escape(_f.read(), quote=True)
+    except Exception as _e:
+        print(f'[WARN] 计算器源文件读取失败, 内嵌区将显示缺失提示: {_e}')
+        _calc_esc = '<div style="padding:24px;color:#c0392b">计算器源文件缺失（sell_calculator_src.html）</div>'
+    html = html.replace('__CALC_SRCDOC__', _calc_esc)
     # 免责声明里的池数量为动态值，避免换池后文案与实际池不符
     ps = d.get('poolSize', 0)
     html = html.replace('当前池 138 只为存续 ETF', f'当前池 {ps} 只为存续 ETF')
@@ -1910,6 +1922,7 @@ tr:hover td{background:#fafafa}
 </div>
 <div class="panel" id="sec-map"><h2>主题地图 · 前40</h2><div id="map"></div></div>
 <div class="panel" id="sec-archive"><h2>历史日报归档</h2><div class="arch-date" id="archDates"></div><div class="scroll"><table id="archTable"></table></div><div class="note" id="archNote"></div></div>
+<div class="panel" id="sec-calc"><h2>ETF 卖出条件计算器 · 个人成本版 <span style="font-size:11px;color:var(--muted);font-weight:400">输入你的持仓成本，按现役三段式卖出条件判定 · 与看板口径一致</span></h2><iframe id="calcFrame" title="ETF卖出条件计算器" sandbox="allow-scripts allow-same-origin allow-popups" srcdoc="__CALC_SRCDOC__" style="width:100%;height:1180px;border:0;border-radius:10px;background:#fff" loading="lazy"></iframe></div>
 <div class="panel use-card" id="sec-usage">
 <h2>策略适用性速查表 <span style="font-size:11px;color:var(--muted);font-weight:400">点击展开 · 113池 / 无费逐日复利 / premium OFF 曲线 · 隔离研究结论，非实盘承诺</span></h2>
 <div class="note" style="font-size:11px;margin-bottom:8px">按面板上的名字整理；表格默认收起，点击下方标题展开。买点仍以策略页收盘信号为准。</div>
@@ -2188,7 +2201,7 @@ async function refreshLive(){
   const nav=document.getElementById('sidenav'),btn=document.getElementById('snBtn'),list=document.getElementById('snList');
   if(!nav||!btn||!list)return;
   const GROUPS={
-    daily:[['sec-hero','顶部总览'],['sec-decision','今日主线速览'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档'],['sec-usage','策略适用性速查表']],
+    daily:[['sec-hero','顶部总览'],['sec-decision','今日主线速览'],['sec-alerts','短线异动预警'],['sec-rank','ETF 强度榜'],['sec-map','主题地图'],['sec-archive','历史日报归档'],['sec-calc','卖出条件计算器'],['sec-usage','策略适用性速查表']],
     strategy:[['sec-strategy-live','卖出信号实时判定'],['sec-buy','买入信号'],['sec-replay','RPS轮动回测'],['sec-sigarch','买入信号归档']],
     momentum:[['sec-mom-live','卖出信号实时判定'],['sec-mom-perf','回测绩效总览'],['sec-mom-curves','净值曲线'],['sec-mom-trades','交易明细'],['sec-mom-ranking','每日排名快照']]
   };
