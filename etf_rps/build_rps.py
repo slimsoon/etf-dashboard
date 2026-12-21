@@ -831,7 +831,15 @@ def main():
             # 取趋势分第一为当日信号标的; 溢价>5%剔除顺延, 前10日涨幅>15%则信号作废(不顺延)。
             # 只记近30个交易日, 供前端"买入信号归档"回看历史每日该买谁/为何被废。
             _RUN10_LIMIT = 15.0
-            def _prem_at(code, si, d):
+            def _prem_at(code, si, d, use_iopv=False):
+                # 2026-12-21 用户拍板: 归档最新一日溢价改用实时 IOPV(现价/IOPV-1),
+                # 与实盘判定卡当日口径一致; 历史日无 IOPV 存档仍用单位净值(滞后, 仅回溯参考)。
+                # IOPV 缺失回退单位净值。
+                if use_iopv:
+                    iv = _iopv_map.get(code, {})
+                    prem = iv.get('prem')
+                    if prem is not None:
+                        return round(prem, 2)
                 if code not in _navmap: return None
                 vals = _navmap[code]; ds = sorted(vals.keys())
                 k = _bisect.bisect_right(ds, d) - 1
@@ -858,8 +866,9 @@ def main():
                     qual.append((trend_by_day[si].get(c, 0), c, s5, rv))
                 qual.sort(key=lambda x: (-x[0], x[1]))
                 signals = []; premium_dropped = 0
+                _is_latest = (si == _sn - 1)  # 最新一日用实时 IOPV, 历史日用单位净值
                 for t, c, s5, rv in qual:
-                    pp = _prem_at(c, si, d)
+                    pp = _prem_at(c, si, d, use_iopv=_is_latest)
                     if pp is not None and pp > 5.0:
                         premium_dropped += 1
                         continue  # 溢价>5% 剔除, 不进归档
@@ -878,7 +887,8 @@ def main():
                         'runup10': runup, 'blocked': blocked})
                 _sigarc.append({
                     'date': d, 'signals': signals,
-                    'qualified': len(qual), 'premiumDropped': premium_dropped})
+                    'qualified': len(qual), 'premiumDropped': premium_dropped,
+                    'premSrc': 'IOPV' if _is_latest else '净值'})
             payload['signalArchive'] = list(reversed(_sigarc))  # 最新在前
             payload['signalArchiveLimit'] = _RUN10_LIMIT
 
@@ -1916,7 +1926,7 @@ tr:hover td{background:#fafafa}
 • <b>短线异动预警</b>：潜伏＝RPS5≥85 且 RPS10≥70 但 RPS20&lt;60（早于趋势形成、中期未转强），按 RPS5 降序；确认＝RPS3≥90、RPS5≥85、RPS10≥80 <b>且 RPS20≥80</b>（多周期共振且中期已转强），按 RPS3 降序。两池互斥、均为观察名单<b>非买入信号</b>，且无趋势分评分（趋势分吃 R20，不适合作短周期观察排序）。5日/10日＝实际涨幅，下方进度条＝RPS5 强度（满格 100）。<br>
 • <b>主题地图</b>：统计 RPS20 前 40 只 ETF 的主题分布；「N只」为主题内数量，「RPS均」为主题内 RPS20 均值，红色标签表示均值≥90。<br>
 • <b>历史日报归档</b>：每日<b>全池按趋势分取前十</b>的快照（与候选榜/买入信号同口径，不再只看 RPS20 前十，趋势分高但 RPS20 略低的标的也会收录，行号可直接与候选榜"昨N"对照），按趋势分（RPS20×连续强势天数 + RPS20×连续前10天数×0.5）倒序，并附 10/20 日涨幅%，可点击日期回看，用来观察主线是否持续。<br>
-• <b>买入信号归档</b>：近 30 个交易日每日<b>合格信号</b>的回溯（实盘口径，可点日期切换），＝当日完整买入条件（RPS20&gt;95、RPS60&gt;80、连续≥3日进前5、溢价≤5%）筛出的<b>全部合格候选按趋势分倒序列出</b>；前10日涨幅&gt;15% 的标「追高作废」，当天一个都没有则显示「无合格信号」。附趋势分/RPS20/RPS60/进前5天数/前10日涨幅与状态，方便查历史信号为何有效或被废。只记 30 天、只记截面信号（不叠加持仓状态）。<b>溢价列已移除</b>（净值滞后、历史回溯不准），筛选时仍按溢价≤5% 剔除。</p>
+• <b>买入信号归档</b>：近 30 个交易日每日<b>合格信号</b>的回溯（实盘口径，可点日期切换），＝当日完整买入条件（RPS20&gt;95、RPS60&gt;80、连续≥3日进前5、溢价≤5%）筛出的<b>全部合格候选按趋势分倒序列出</b>；前10日涨幅&gt;15% 的标「追高作废」，当天一个都没有则显示「无合格信号」。附趋势分/RPS20/RPS60/进前5天数/前10日涨幅与状态，方便查历史信号为何有效或被废。只记 30 天、只记截面信号（不叠加持仓状态）。<b>溢价列已移除</b>，筛选时仍按溢价≤5% 剔除：<b>最新一日用实时 IOPV（现价/IOPV−1，与实盘判定卡当日同口径）</b>，历史日无 IOPV 存档、仍用单位净值（滞后、仅回溯参考）。</p>
 <p><b>使用顺序</b>：先在强度榜 / 预警里找方向和强势天数 → 再到「RPS轮动」看有没有待买信号 → 由买入信号和卖出条件决定实际操作。</p>
 </div></details>
 </div>
@@ -2987,7 +2997,7 @@ renderRotLive();
       `${day.date||'—'} · 合格候选 ${day.qualified||0} 只，溢价&gt;5% 剔除 ${day.premiumDropped||0} 只，列出 <b>${sigs.length}</b> 只（有效 ${nValid} · 追高作废 ${nBlock}）。`+
       `近 ${S.length} 个交易日共 ${totalSig} 条信号，点上方日期切换；当天无合格信号则显示「无合格信号」。`+
       `合格＝RPS20&gt;95、RPS60&gt;80、连续≥3日进前5、溢价≤5%；当天全部合格候选按趋势分倒序列出，前10日涨幅&gt;${lim}% 标「追高作废」（不再只取趋势分第一、不再顺延）。`+
-      `仅记录截面信号，未叠加持仓状态（实盘持仓中不另起买点，须卖出后才切换）；此为展示层回溯，不改回测。溢价列已移除（单位净值滞后、历史回溯不准），但筛选时仍按溢价≤5% 剔除。`;
+      `仅记录截面信号，未叠加持仓状态（实盘持仓中不另起买点，须卖出后才切换）；此为展示层回溯，不改回测。溢价列已移除，但筛选时仍按溢价≤5% 剔除：最新一日溢价用实时 IOPV（与实盘判定卡同口径，来源 ${day.premSrc||'IOPV'}），历史日无 IOPV 存档、仍用单位净值（滞后，仅回溯参考）。`;
   };
   S.slice(0,30).forEach((x,i)=>{const b=document.createElement('button');b.textContent=(x.date||'').slice(5);b.title=x.date;b.onclick=()=>{cur=i;renderArch();};elDates.appendChild(b);});
   renderArch();

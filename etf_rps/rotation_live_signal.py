@@ -20,8 +20,27 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BASE)
 import engine_v2 as EV
 import unified_snaps as US
+import build_rps as BR  # 复用 fetch_iopv：实时 IOPV 溢价闸门（2026-12-21 用户拍板）
 
 OUT = os.path.join(EV.DATA, 'rotation_live_signals.json')
+
+
+def _live_premium_map(codes):
+    """实时 IOPV 溢价 {code: prem%}（现价/IOPV-1，盘中每15秒更新）。
+    抓取失败或某只无 IOPV 字段时该 code 不写入，调用方回退单位净值口径。
+    """
+    try:
+        raw = BR.fetch_iopv(codes)
+    except Exception as e:
+        print('  [rotation_live] IOPV 抓取失败, 回退单位净值:', e)
+        return {}
+    out = {}
+    for c, v in raw.items():
+        prem = v.get('prem')
+        if prem is not None:
+            out[c] = prem
+    print('  [rotation_live] IOPV 溢价有效 %d/%d 只' % (len(out), len(codes)))
+    return out
 
 
 def _names():
@@ -99,6 +118,10 @@ def main():
     # 与看板归档同源同口径：top5/top10/趋势分（统一模块，当日掉出前10不重置历史连续）
     top5, _top10, _order, trend = US.precompute_trend(snaps)
     codes = list(last['rps'].keys())
+
+    # 2026-12-21 用户拍板: 实时溢价闸门改用 IOPV(现价/IOPV-1) 替代滞后单位净值。
+    # IOPV 盘中实时、更准；缺失则回退 EV.nav_premium(单位净值)。仅展示/判定层, 不动回测。
+    iopv_prem = _live_premium_map(codes)
 
     RUN10_LIMIT = 15.0  # 2026-12-12 用户拍板落地: 前10日涨幅>15% 信号作废(两版同口径)
     result = {
@@ -209,15 +232,23 @@ def main():
             qualified.append((c, trend[-1].get(c, 0), st5, rv))
     qualified.sort(key=lambda x: (-x[1], x[0]))
 
-    # 溢价>5% 剔除后顺延，保持与回测一致
+    # 溢价>5% 剔除后顺延。2026-12-21 起: 优先实时 IOPV(现价/IOPV-1), 缺失回退单位净值。
+    # 与买入信号归档当日口径一致; 回测仍用单位净值(无历史 IOPV), 判定层不影响回测。
     final = []
-    prem_map = {}
+    prem_map = {}       # code -> 溢价%(用于闸门)
+    prem_src_map = {}   # code -> 'IOPV' / '净值' (展示来源)
     filtered = []
     for c, score, st5, rv in qualified:
-        pp = EV.nav_premium(c, date, last['px'].get(c))
+        if c in iopv_prem:
+            pp = iopv_prem[c]
+            src = 'IOPV'
+        else:
+            pp = EV.nav_premium(c, date, last['px'].get(c))
+            src = '净值'
         prem_map[c] = pp
+        prem_src_map[c] = src
         if pp is not None and pp > EV.PREMIUM_THRESHOLD:
-            filtered.append({'code': c, 'name': names.get(c, c), 'premium': round(pp, 2)})
+            filtered.append({'code': c, 'name': names.get(c, c), 'premium': round(pp, 2), 'src': src})
             continue
         final.append((c, score, st5, rv, pp))
     selected = final[0] if final else None
@@ -231,10 +262,12 @@ def main():
         st5 = P.get('sigStreak5') or 0
         score = P.get('sigScore') or 0
         pp = prem_map.get(bcode)
+        prem_src = prem_src_map.get(bcode, '净值')
         is_pending = True
         verdict = '待买入 · 下一交易日开盘执行（T+1）'
     elif selected:
         bcode, score, st5, rv, pp = selected
+        prem_src = prem_src_map.get(bcode, '净值')
         bname = names.get(bcode, bcode)
         r20, r60 = rv.get('20', 0), rv.get('60', 0)
         is_pending = False
@@ -242,6 +275,7 @@ def main():
                    else '预判待买入 · 收盘确认后下一交易日开盘执行')
     else:
         bcode, bname, r20, r60, st5, score, pp = None, '', 0, 0, 0, 0, None
+        prem_src = None
         is_pending = False
         verdict = '无合格买入候选'
 
@@ -258,7 +292,7 @@ def main():
             {'k': '连续3日进RPS20前5', 'pass': st5 >= 3, 'cur': '%d天' % st5, 'thr': '≥3天'},
             {'k': '趋势分最高 / 溢价顺延', 'pass': bool(selected and selected[0] == bcode),
              'cur': ('第%d名 · 分%.1f' % (rank, score)), 'thr': '第1名'},
-            {'k': '溢价 ≤ %.0f%%' % EV.PREMIUM_THRESHOLD,
+            {'k': '溢价 ≤ %.0f%%（%s）' % (EV.PREMIUM_THRESHOLD, prem_src or '净值'),
              'pass': pp is None or pp <= EV.PREMIUM_THRESHOLD,
              'cur': _pct(pp), 'thr': '≤%.0f%%' % EV.PREMIUM_THRESHOLD},
             {'k': '前10日涨幅 ≤ %.0f%%(防追高)' % RUN10_LIMIT,
@@ -275,6 +309,7 @@ def main():
         'code': bcode, 'name': bname, 'rank': rank,
         'r20': round(r20, 1), 'r60': round(r60, 1), 'streak5': st5,
         'score': round(score, 1), 'premium': round(pp, 2) if pp is not None else None,
+        'premiumSrc': prem_src or '净值',  # 2026-12-21: IOPV(实时) / 净值(回退)
         'leadDays': lead_days, 'runup10': runup10,
         'run10Blocked': run10_blocked, 'run10Limit': RUN10_LIMIT,
         'allPass': all(c['pass'] for c in checks) if checks else False,
