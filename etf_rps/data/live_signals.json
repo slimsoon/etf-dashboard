@@ -1,10 +1,10 @@
 {
  "date": "2026-12-21",
- "generatedAt": "2026-12-21 14:48:25",
+ "generatedAt": "2026-12-21 15:06:29",
  "holding": {
   "code": "159530",
   "date": "2026-12-21",
-  "equity": 4857463.52,
+  "equity": 4878598.24,
   "buyPx": 1.3277,
   "buyDate": "2026-12-21",
   "state": "HOLD_RISK_ETF"
@@ -14,10 +14,10 @@
   "name": "机器人ETF易方达",
   "score": 95.87,
   "rank": 1,
-  "m1": 13.59,
+  "m1": 14.09,
   "sameAsHold": true,
   "leadDays": 1,
-  "runup10": 13.97,
+  "runup10": 14.46,
   "run10Blocked": false,
   "allPass": true,
   "checks": [
@@ -30,37 +30,37 @@
    {
     "k": "20日涨幅>0",
     "pass": true,
-    "cur": "+13.6%",
+    "cur": "+14.1%",
     "thr": "通过"
    },
    {
     "k": "价格>MA20",
     "pass": true,
-    "cur": "1.3790>1.2791",
+    "cur": "1.3850>1.2794",
     "thr": "通过"
    },
    {
     "k": "MA20>MA60",
     "pass": true,
-    "cur": "1.2791>1.2615",
+    "cur": "1.2794>1.2616",
     "thr": "通过"
    },
    {
     "k": "价格>20日前MA20",
     "pass": true,
-    "cur": "1.3790>1.2355",
+    "cur": "1.3850>1.2355",
     "thr": "通过"
    },
    {
     "k": "MA20>20日前MA60",
     "pass": true,
-    "cur": "1.2791>1.2555",
+    "cur": "1.2794>1.2555",
     "thr": "通过"
    },
    {
     "k": "溢价≤5%",
     "pass": true,
-    "cur": "+4.41%",
+    "cur": "+4.86%",
     "thr": "5%"
    }
   ],
@@ -74,10 +74,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 7.24,
-   "cur": "1.3790",
-   "thr": "MA20=1.2791",
-   "distText": "还需跌 7.24% 破 MA20"
+   "distPct": 7.62,
+   "cur": "1.3850",
+   "thr": "MA20=1.2794",
+   "distText": "还需跌 7.62% 破 MA20"
   },
   {
    "id": "趋势2",
@@ -86,10 +86,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 1.37,
-   "cur": "1.2791",
-   "thr": "MA60=1.2615",
-   "distText": "MA20 高于 MA60 1.37%"
+   "distPct": 1.39,
+   "cur": "1.2794",
+   "thr": "MA60=1.2616",
+   "distText": "MA20 高于 MA60 1.39%"
   },
   {
    "id": "趋势3",
@@ -98,10 +98,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 13.59,
-   "cur": "+13.59%",
+   "distPct": 14.09,
+   "cur": "+14.09%",
    "thr": "0%",
-   "distText": "还需回落 13.59% 才转负"
+   "distText": "还需回落 14.09% 才转负"
   },
   {
    "id": "相对4",
@@ -134,10 +134,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 11.86,
-   "cur": "+3.86%",
+   "distPct": 12.32,
+   "cur": "+4.32%",
    "thr": "-8%",
-   "distText": "还需跌 11.86% 到 -8%"
+   "distText": "还需跌 12.32% 到 -8%"
   },
   {
    "id": "守本6%",
@@ -147,7 +147,7 @@
    "need": 2,
    "triggered": false,
    "distPct": 6.0,
-   "cur": "峰值+3.9%/回撤+0.0%",
+   "cur": "峰值+4.3%/回撤+0.0%",
    "thr": "浮盈<5% 且 回撤≥6%",
    "distText": "还需回落 6.00% 到 -6%"
   },
@@ -158,10 +158,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 1.14,
-   "cur": "峰值+3.9%/回撤+0.0%",
+   "distPct": 0.68,
+   "cur": "峰值+4.3%/回撤+0.0%",
    "thr": "峰值≥5% 且 回撤≥4%",
-   "distText": "峰值未达5%，还差1.1%"
+   "distText": "峰值未达5%，还差0.7%"
   }
  ],
  "params": {
@@ -178,10 +178,10 @@
  },
  "position": {
   "name": "机器人ETF易方达",
-  "price": 1.379,
+  "price": 1.385,
   "buyPx": 1.3277,
-  "retPct": 3.86,
-  "peakGainPct": 3.86,
+  "retPct": 4.32,
+  "peakGainPct": 4.32,
   "curDdPct": 0.0,
   "rank": 1,
   "score": 95.87
