@@ -2665,7 +2665,7 @@ renderRotLive();
     {k:'all',n:0,label:'全部'},
     {k:'custom',n:0,label:'自定义区间'},
   ];
-  let mode='orig', range='all', showGap=false, showTC=false, showO702=true, showG702=true, tradeMode='orig';  // mode:曲线固定orig; showO702/showG702:两条70/2候选曲线默认显示可勾选; tradeMode:明细版本(orig/orig702/gap/gap702/tc)
+  let mode='gap', range='all', showGap=false, showTC=false, showO702=false, showG702=false, tradeMode='orig';  // mode:曲线默认gap(高开+拦截版·现役); 其余曲线(基准/两条70/2/T日收盘)默认勾选关闭, 勾选才显示; tradeMode:明细版本(orig/orig702/gap/gap702/tc)
   let customStart='', customEnd='';
   const benchSel=new Set();
   const modeR=()=>mode==='gap'&&RG&&RG.curve&&RG.curve.length?RG:R0;
@@ -2692,7 +2692,7 @@ renderRotLive();
   }
 
   function render(){
-  const R=modeR();  // 曲线固定基准版(mode 恒 'orig')；叠加对照版=高开+拦截版/T日收盘前视理想版
+  const R=modeR();  // 主曲线默认高开+拦截版(mode='gap' 现役)；叠加对照版=基准版，其余曲线勾选才显示
   const RD=({orig:R0, orig702:hasO702?RO702:R0, gap:(RG&&RG.curve&&RG.curve.length)?RG:R0,
              gap702:hasG702?RG702:R0, tc:hasTC?RT:R0})[tradeMode]||R0;  // 明细按 tradeMode 独立切版本
   // 明细版本徽章：与明细所选版本一致，和基准版明确区分
@@ -2762,10 +2762,10 @@ renderRotLive();
   const o702Pts=o702Vals.map((v,i)=>v!=null?`${X(i)},${Y(v)}`:'').filter(Boolean).join(' ');
   const g702Pts=g702Vals.map((v,i)=>v!=null?`${X(i)},${Y(v)}`:'').filter(Boolean).join(' ');
   // 末端数值标注: 策略/指数/对照版, 带避让防重叠
-  const endVals=[{v:nEq(curve[curve.length-1].eq),c:'var(--red)',t:'策略'}];
+  const endVals=[{v:nEq(curve[curve.length-1].eq),c:'var(--red)',t:mode==='gap'?'高开+拦截版(现役)':'策略'}];
   bSeries.forEach(b=>endVals.push({v:b.vals[b.vals.length-1],c:b.color,t:b.name}));
   const ovLastIdx=ovVals.map((v,i)=>v!=null?i:-1).filter(i=>i>=0).pop();
-  if(ovLastIdx!=null&&ovLastIdx>=0) endVals.push({v:ovVals[ovLastIdx],c:'var(--gold)',t:mode==='orig'?'高开版':'原版'});
+  if(ovLastIdx!=null&&ovLastIdx>=0) endVals.push({v:ovVals[ovLastIdx],c:'var(--gold)',t:mode==='orig'?'高开+拦截版':'基准+拦截版'});
   const tcLastIdx=tcVals.map((v,i)=>v!=null?i:-1).filter(i=>i>=0).pop();
   if(tcLastIdx!=null&&tcLastIdx>=0) endVals.push({v:tcVals[tcLastIdx],c:'var(--blue)',t:'T日收盘+70/2(前视)'});
   const o702LastIdx=o702Vals.map((v,i)=>v!=null?i:-1).filter(i=>i>=0).pop();
@@ -2900,21 +2900,21 @@ renderRotLive();
     `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:9px 12px;margin:10px 0;font-size:12px">
       <b style="color:var(--blue)">参考备用档（蓝色点线）= 基准+T日收盘（前视理想）+70/2</b> ·
       <span>区间收益 <b class="${cls(cumTC)}">${cumTC>0?'+':''}${fmt(cumTC)}%</b></span> ·
-      <span>较基准版（${fmt(cum)}%）${cumTC-cum>=0?'+':''}${fmt(cumTC-cum)} 百分点</span>
+      <span>较主版本（${fmt(cum)}%）${cumTC-cum>=0?'+':''}${fmt(cumTC-cum)} 百分点</span>
       <span style="color:var(--muted)">· 买入价=信号日T日收盘、买入日期也记为信号日T（假设约14:55出信号即按收盘价成交，含前视、仅理论上限、不可实盘）；叠加持仓RPS20<70连续2日卖出。2026-12-22 替换原T日收盘档，旧数字不作追溯。同日期对齐、各自起点归一</span>
     </div>`:'';
   const o702Block=o702Pts?
     `<div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:8px;padding:9px 12px;margin:10px 0;font-size:12px">
       <b style="color:${O702C}">70/2候选（紫色长虚线）= 基准+拦截版 · 70/2候选（未上线）</b> ·
       <span>区间收益 <b class="${cls(cumO702)}">${cumO702>0?'+':''}${fmt(cumO702)}%</b></span> ·
-      <span>较现役基准版（${fmt(cum)}%）${cumO702-cum>=0?'+':''}${fmt(cumO702-cum)} 百分点</span>
+      <span>较主版本高开+拦截版（${fmt(cum)}%）${cumO702-cum>=0?'+':''}${fmt(cumO702-cum)} 百分点</span>
       <span style="color:var(--muted)">· 现役卖出链后叠加「持仓RPS20<70连续2日卖出」，候选方案、未上线；同日期对齐、各自起点归一，可勾选关闭</span>
     </div>`:'';
   const g702Block=g702Pts?
     `<div style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:8px;padding:9px 12px;margin:10px 0;font-size:12px">
       <b style="color:${G702C}">70/2候选（青色点线）= 高开+拦截版 · 70/2候选（未上线）</b> ·
       <span>区间收益 <b class="${cls(cumG702)}">${cumG702>0?'+':''}${fmt(cumG702)}%</b></span> ·
-      <span>较现役基准版（${fmt(cum)}%）${cumG702-cum>=0?'+':''}${fmt(cumG702-cum)} 百分点</span>
+      <span>较主版本高开+拦截版（${fmt(cum)}%）${cumG702-cum>=0?'+':''}${fmt(cumG702-cum)} 百分点</span>
       <span style="color:var(--muted)">· 高开拦截版卖出链后叠加「持仓RPS20<70连续2日卖出」，候选方案、未上线；同日期对齐、各自起点归一，可勾选关闭</span>
     </div>`:'';
   const gapBlock=(R.gapLimit&&R.skippedGaps&&R.skippedGaps.length)?
@@ -2926,7 +2926,7 @@ renderRotLive();
   el.innerHTML=svg+
     `<div class="statline"><span>区间 <b>${startD} ~ ${endD}</b></span><span>区间收益 <b class="${cls(cum)}">${cum>0?'+':''}${fmt2(cum)}%</b></span><span>最大回撤 <b class="down">${fmt2(mdd)}%</b></span><span>轮次 <b>${statTrades.length}</b></span><span>胜率 <b>${fmt(winRate)}%</b></span><span>平均持仓 <b>${fmt(avgDays)}天</b></span></div>`+
     benchBlock+ovBlock+tcBlock+o702Block+g702Block+gapBlock+
-    `<div class="note">买入：${R.buyRule}${R.gapLimit?`<br>追高过滤：开盘高开>${R.gapLimit}% 放弃`:''}${R.run10Limit>0?`<br>涨幅拦截：T日选中候选前10日涨幅>${R.run10Limit}% 则整条信号作废、保持空仓（不顺延、不当日回买）`:''}<br>卖出：${R.sellRule}（peak 按持仓期最高收盘价→当日收盘价判定；跌破MA20按收盘价判定）<br><span style="color:var(--ink)">红线=策略净值（空仓持币）${bSeries.length?'，彩色虚线=所选指数':''}${ovPts?'，金色虚线=叠加对照版':''}${tcPts?'，蓝色点线=T日收盘+70/2(前视理想)':''}${o702Pts?'，紫色长虚线=基准+70/2候选(未上线)':''}${g702Pts?'，青色点线=高开+70/2候选(未上线)':''}</span></div>`+
+    `<div class="note">买入：${R.buyRule}${R.gapLimit?`<br>追高过滤：开盘高开>${R.gapLimit}% 放弃`:''}${R.run10Limit>0?`<br>涨幅拦截：T日选中候选前10日涨幅>${R.run10Limit}% 则整条信号作废、保持空仓（不顺延、不当日回买）`:''}<br>卖出：${R.sellRule}（peak 按持仓期最高收盘价→当日收盘价判定；跌破MA20按收盘价判定）<br><span style="color:var(--ink)">红线=${mode==='gap'?'高开+拦截版(现役)':'基准+拦截版'}净值（空仓持币）${bSeries.length?'，彩色虚线=所选指数':''}${ovPts?'，金色虚线=叠加对照版':''}${tcPts?'，蓝色点线=T日收盘+70/2(前视理想)':''}${o702Pts?'，紫色长虚线=基准+70/2候选(未上线)':''}${g702Pts?'，青色点线=高开+70/2候选(未上线)':''}</span></div>`+
     `<div style="margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:13px">轮动明细</b>`+
       `<span class="tabs" id="rpsTradeTabs" style="display:inline-flex"><button data-tmode="orig" class="${tradeMode==='orig'?'on':''}">基准+拦截版</button>${hasO702?`<button data-tmode="orig702" class="${tradeMode==='orig702'?'on':''}" style="font-size:11px;opacity:.88" title="候选·未上线：在现役卖出链后叠加持仓RPS20<70连续2日卖出">基准+70/2候选</button>`:''}<button data-tmode="gap" class="${tradeMode==='gap'?'on':''}">高开+拦截版（防追高）</button>${hasG702?`<button data-tmode="gap702" class="${tradeMode==='gap702'?'on':''}" style="font-size:11px;opacity:.88" title="候选·未上线：在现役卖出链后叠加持仓RPS20<70连续2日卖出">高开+70/2候选</button>`:''}${hasTC?`<button data-tmode="tc" class="${tradeMode==='tc'?'on':''}">基准+T日收盘（前视理想）+70/2</button>`:''}</span>`+
       `<span style="font-size:11px;color:var(--muted)">${rpsVerLabel} · 卖出日在区间内或区间末持有，最近16轮；跨区间买入轮次标注「区间内收益」</span></div>`+(hld+trades||'<div class="note">该区间无交易</div>')+
@@ -2939,7 +2939,7 @@ renderRotLive();
   }
   // 切换按钮: 曲线区只保留"叠加对照版曲线"，版本切换已移至明细区
   const hasGap=RG&&RG.curve&&RG.curve.length;
-  const overlayHtml=(hasGap?`<label style="font-size:12px;cursor:pointer;color:var(--muted);margin-right:14px"><input type="checkbox" id="replayGapOverlay" ${showGap?'checked':''} style="vertical-align:middle"> 叠加对照版（高开+拦截）</label>`:'')
+  const overlayHtml=(hasGap?`<label style="font-size:12px;cursor:pointer;color:var(--muted);margin-right:14px"><input type="checkbox" id="replayGapOverlay" ${showGap?'checked':''} style="vertical-align:middle"> 叠加对照版（${mode==='orig'?'高开+拦截':'基准+拦截'}）</label>`:'')
     +(hasTC?`<label style="font-size:12px;cursor:pointer;color:var(--muted);margin-right:14px"><input type="checkbox" id="replayTCOverlay" ${showTC?'checked':''} style="vertical-align:middle"> 叠加参考档（基准+T日收盘+70/2·前视理想）</label>`:'')
     +(hasO702?`<label style="font-size:12px;cursor:pointer;color:${O702C};margin-right:14px"><input type="checkbox" id="replayO702Overlay" ${showO702?'checked':''} style="vertical-align:middle"> 叠加 70/2候选（基准·紫）</label>`:'')
     +(hasG702?`<label style="font-size:12px;cursor:pointer;color:${G702C};margin-right:14px"><input type="checkbox" id="replayG702Overlay" ${showG702?'checked':''} style="vertical-align:middle"> 叠加 70/2候选（高开·青）</label>`:'');
