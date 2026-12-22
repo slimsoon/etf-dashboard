@@ -1,6 +1,6 @@
 {
  "date": "2026-12-22",
- "generatedAt": "2026-12-22 11:03:41",
+ "generatedAt": "2026-12-22 11:52:10",
  "holding": {
   "code": "159530",
   "date": "2026-12-22",
@@ -10,61 +10,61 @@
   "state": "HOLD_RISK_ETF"
  },
  "buy": {
-  "code": "513290",
-  "name": "513290",
-  "score": 95.4,
+  "code": "159530",
+  "name": "机器人ETF易方达",
+  "score": 95.58,
   "rank": 1,
-  "m1": 11.64,
-  "sameAsHold": false,
-  "leadDays": 3,
-  "runup10": -1.17,
+  "m1": 13.05,
+  "sameAsHold": true,
+  "leadDays": 1,
+  "runup10": 9.13,
   "run10Blocked": false,
-  "allPass": false,
+  "allPass": true,
   "checks": [
    {
     "k": "评分≥75",
     "pass": true,
-    "cur": "95.4",
+    "cur": "95.6",
     "thr": "75"
    },
    {
     "k": "20日涨幅>0",
     "pass": true,
-    "cur": "+11.6%",
+    "cur": "+13.1%",
     "thr": "通过"
    },
    {
     "k": "价格>MA20",
     "pass": true,
-    "cur": "2.0340>1.9622",
+    "cur": "1.3860>1.2874",
     "thr": "通过"
    },
    {
     "k": "MA20>MA60",
     "pass": true,
-    "cur": "1.9622>1.8674",
+    "cur": "1.2874>1.2629",
     "thr": "通过"
    },
    {
     "k": "价格>20日前MA20",
     "pass": true,
-    "cur": "2.0340>1.9097",
+    "cur": "1.3860>1.2412",
     "thr": "通过"
    },
    {
     "k": "MA20>20日前MA60",
     "pass": true,
-    "cur": "1.9622>1.8465",
+    "cur": "1.2874>1.2564",
     "thr": "通过"
    },
    {
     "k": "溢价≤5%",
-    "pass": false,
-    "cur": "+12.54%",
+    "pass": true,
+    "cur": "+0.31%",
     "thr": "5%"
    }
   ],
-  "verdict": "不买入 · 截面第一未过全部入场条件，继续持币"
+  "verdict": "无新买入信号 · 截面第一=当前持仓，继续持有"
  },
  "sells": [
   {
@@ -111,9 +111,9 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "第2名",
+   "cur": "第1名",
    "thr": "前3名",
-   "distText": "当前第2名，需跌出前3"
+   "distText": "当前第1名，需跌出前3"
   },
   {
    "id": "相对5",
@@ -123,9 +123,9 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "95.3",
+   "cur": "95.6",
    "thr": "65",
-   "distText": "还需跌 30.3 分到 65"
+   "distText": "还需跌 30.6 分到 65"
   },
   {
    "id": "固定止损",
@@ -183,8 +183,8 @@
   "retPct": 4.39,
   "peakGainPct": 4.39,
   "curDdPct": 0.0,
-  "rank": 2,
-  "score": 95.31
+  "rank": 1,
+  "score": 95.58
  },
  "anyTriggered": false
 }
