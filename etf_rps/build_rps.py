@@ -700,13 +700,22 @@ def main():
         except Exception: payload['replayGap'] = None
     else:
         payload['replayGap'] = None
-    # T日收盘(前视理想)档(基准+拦截+T日收盘价买, 假设约14:55出信号即按收盘成交, 仅理论上限参考), 与基准版同窗口同口径
+    # T日收盘(前视理想)+70/2档(2026-12-22用户拍板替换原T日收盘档, 仅理论上限参考、不可实盘)
     replay_tclose_path = os.path.join(DATA, 'replay_tclose_cache.json')
     if os.path.exists(replay_tclose_path):
         try: payload['replayTclose'] = _fix_names(json.load(open(replay_tclose_path, encoding='utf-8')))
         except Exception: payload['replayTclose'] = None
     else:
         payload['replayTclose'] = None
+    # 70/2 候选副标签缓存(2026-12-22新增): 与 orig/gap 同源, 仅多一条"持仓RPS20<70连续2日卖出", 未上线
+    for _key, _fn in [('replayOrig702', 'replay_orig_702.json'),
+                      ('replayGap702', 'replay_gap_702.json')]:
+        _p = os.path.join(DATA, _fn)
+        if os.path.exists(_p):
+            try: payload[_key] = _fix_names(json.load(open(_p, encoding='utf-8')))
+            except Exception: payload[_key] = None
+        else:
+            payload[_key] = None
     # T日收盘+信号换仓(前视理想)档: 在T_close档基础上加"当日买入候选≠持仓即同日收盘切换", 原风控优先。
     replay_switch_path = os.path.join(DATA, 'replay_switch_cache.json')
     if os.path.exists(replay_switch_path):
@@ -2640,7 +2649,8 @@ renderRotLive();
   const el=document.getElementById('replay');
   const tabsEl=document.getElementById('replayTabs');
   const rangeEl=document.getElementById('rangeTabs');
-  const R0=D.replay, RG=D.replayGap, RT=D.replayTclose, RS=D.replaySwitch;
+  const R0=D.replay, RG=D.replayGap, RT=D.replayTclose;
+  const RO702=D.replayOrig702, RG702=D.replayGap702;  // 70/2 候选副标签(未上线)
   if(!R0||!R0.curve||!R0.curve.length){el.innerHTML='<div style="color:var(--muted);font-size:12px">回测数据未生成，请运行 python engine_v2.py</div>';return;}
   const _meta=document.getElementById('replayMeta');
   if(_meta){_meta.textContent=`趋势分选股 · 三段式风控/破MA20卖出 · ${R0.curve[0].date} 至 ${R0.curve[R0.curve.length-1].date} · ${D.poolSize} 只 ETF`;}
@@ -2655,14 +2665,15 @@ renderRotLive();
     {k:'all',n:0,label:'全部'},
     {k:'custom',n:0,label:'自定义区间'},
   ];
-  let mode='orig', range='all', showGap=false, showTC=false, showSW=false, tradeMode='orig';  // mode:曲线固定orig; tradeMode:明细版本(基准/高开+拦截/T日收盘前视理想/T收盘+信号换仓)
+  let mode='orig', range='all', showGap=false, showTC=false, tradeMode='orig';  // mode:曲线固定orig; tradeMode:明细版本(orig/orig702/gap/gap702/tc)
   let customStart='', customEnd='';
   const benchSel=new Set();
   const modeR=()=>mode==='gap'&&RG&&RG.curve&&RG.curve.length?RG:R0;
   // 叠加对象: 勾选时画"当前版本的另一版"曲线(orig→高开版, gap→原版)
   const otherR=()=>mode==='orig'?RG:R0;
   const hasTC=!!(RT&&RT.curve&&RT.curve.length);
-  const hasSW=!!(RS&&RS.curve&&RS.curve.length);
+  const hasO702=!!(RO702&&RO702.curve&&RO702.curve.length);
+  const hasG702=!!(RG702&&RG702.curve&&RG702.curve.length);
 
   function sliceCurve(curve,rk){
     if(!curve||!curve.length) return [];
@@ -2682,18 +2693,23 @@ renderRotLive();
 
   function render(){
   const R=modeR();  // 曲线固定基准版(mode 恒 'orig')；叠加对照版=高开+拦截版/T日收盘前视理想版
-  const RD=(tradeMode==='gap'&&RG&&RG.curve&&RG.curve.length)?RG:(tradeMode==='tc'&&hasTC)?RT:(tradeMode==='sw'&&hasSW)?RS:R0;  // 明细按 tradeMode 独立切版本
+  const RD=({orig:R0, orig702:hasO702?RO702:R0, gap:(RG&&RG.curve&&RG.curve.length)?RG:R0,
+             gap702:hasG702?RG702:R0, tc:hasTC?RT:R0})[tradeMode]||R0;  // 明细按 tradeMode 独立切版本
   // 明细版本徽章：与明细所选版本一致，和基准版明确区分
-  const rpsVerBadge=tradeMode==='gap'
+  const rpsVerBadge=tradeMode==='orig702'
+    ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:#7c3aed;color:#fff">基准+拦截版 · 70/2候选（未上线）</span>`
+    : tradeMode==='gap702'
+    ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:#7c3aed;color:#fff">高开+拦截版 · 70/2候选（未上线）</span>`
+    : tradeMode==='gap'
     ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:var(--gold);color:#fff">高开+拦截版</span>`
     : tradeMode==='tc'
-    ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:var(--blue);color:#fff">基准+T日收盘（前视理想）</span>`
-    : tradeMode==='sw'
-    ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:var(--green);color:#fff">基准+T日收盘+信号换仓（前视理想）</span>`
+    ? `<span class="tag" style="font-size:10px;padding:2px 7px;background:var(--blue);color:#fff">基准+T日收盘（前视理想）+70/2</span>`
     : `<span class="tag" style="font-size:10px;padding:2px 7px">基准+拦截版</span>`;
-  const rpsVerLabel=tradeMode==='gap'?'高开1%+前10涨幅15%拦截版（买入日高开>1%放弃 或 T日选中候选前10涨幅>15%信号作废）'
-    : tradeMode==='tc'?'基准+T日收盘（前视理想）：买入价取信号日T日收盘价（假设约14:55出信号即按收盘价成交，含前视、仅作理论上限参考、不可实盘）；其余规则同基准版'
-    : tradeMode==='sw'?'基准+T日收盘+信号换仓（前视理想）：在T日收盘档基础上，每个交易日收盘算当日买入候选，候选≠持仓即收盘卖出并同价换入（原三段式风控/破MA20优先）；买入价=信号日T收盘（含前视、不可实盘），无新信号且未触发风控则继续持有'
+  const c702='现役卖出链（三段式→破MA20）不变，额外叠加「持仓RPS20<70连续2个交易日卖出」；属候选方案，未上线、非现役主档。';
+  const rpsVerLabel=tradeMode==='orig702'?'基准+拦截版 · 70/2候选：'+c702
+    : tradeMode==='gap702'?'高开+拦截版 · 70/2候选：'+c702
+    : tradeMode==='gap'?'高开1%+前10涨幅15%拦截版（买入日高开>1%放弃 或 T日选中候选前10涨幅>15%信号作废）'
+    : tradeMode==='tc'?'基准+T日收盘（前视理想）+70/2：买入价取信号日T日收盘价（假设约14:55出信号即按收盘价成交，含前视、仅作理论上限参考、不可实盘），叠加持仓RPS20<70连续2日卖出。2026-12-22 替换原T日收盘档，旧数字（近两年197.9%/全历史371.8%）不再与本档追溯'
     :'基准+前10涨幅15%拦截版（不设高开过滤，仅拦截前10涨幅>15%的选中信号）';
   const full=R.curve;
   const curve=sliceCurve(full,range);
@@ -2711,24 +2727,17 @@ renderRotLive();
     const ovBase=map[curve[0].date];
     ovVals=curve.map(p=>(map[p.date]!=null&&ovBase)?map[p.date]/ovBase:null);
   }
-  // T日收盘(前视理想)档叠加曲线(蓝色虚线): 同日期对齐、各自起点归一
+  // T日收盘(前视理想)+70/2档叠加曲线(蓝色点线): 同日期对齐、各自起点归一
   let tcVals=[];
   if(showTC&&hasTC){
     const tmap={};RT.curve.forEach(p=>tmap[p.date]=p.eq);
     const tBase=tmap[curve[0].date];
     tcVals=curve.map(p=>(tmap[p.date]!=null&&tBase)?tmap[p.date]/tBase:null);
   }
-  // T日收盘+信号换仓(前视理想)档叠加曲线(绿色虚线): 同日期对齐、各自起点归一
-  let swVals=[];
-  if(showSW&&hasSW){
-    const smap={};RS.curve.forEach(p=>smap[p.date]=p.eq);
-    const sBase=smap[curve[0].date];
-    swVals=curve.map(p=>(smap[p.date]!=null&&sBase)?smap[p.date]/sBase:null);
-  }
 
   const W=1000,MAIN_H=190,PAD=30,RIGHT=200;  // RIGHT加宽到200: 末端策略名+收益率标签有192单位可用, 不再被viewBox裁切; 绘图区W-PAD-RIGHT=770保持不变
   const H=MAIN_H+PAD;
-  const allEq=curve.flatMap((p,i)=>{const a=[nEq(p.eq)];bSeries.forEach(b=>a.push(b.vals[i]));if(ovVals[i]!=null)a.push(ovVals[i]);if(tcVals[i]!=null)a.push(tcVals[i]);if(swVals[i]!=null)a.push(swVals[i]);return a;});
+  const allEq=curve.flatMap((p,i)=>{const a=[nEq(p.eq)];bSeries.forEach(b=>a.push(b.vals[i]));if(ovVals[i]!=null)a.push(ovVals[i]);if(tcVals[i]!=null)a.push(tcVals[i]);return a;});
   const lo=Math.min(...allEq),hi=Math.max(...allEq);
   const rng=hi-lo||1;
   const X=i=>PAD+(i/(curve.length-1))*(W-PAD-RIGHT);
@@ -2737,16 +2746,13 @@ renderRotLive();
   const benchPts=bSeries.map(b=>b.vals.map((v,i)=>`${X(i)},${Y(v)}`).join(' '));
   const ovPts=ovVals.map((v,i)=>v!=null?`${X(i)},${Y(v)}`:'').filter(Boolean).join(' ');
   const tcPts=tcVals.map((v,i)=>v!=null?`${X(i)},${Y(v)}`:'').filter(Boolean).join(' ');
-  const swPts=swVals.map((v,i)=>v!=null?`${X(i)},${Y(v)}`:'').filter(Boolean).join(' ');
   // 末端数值标注: 策略/指数/对照版, 带避让防重叠
   const endVals=[{v:nEq(curve[curve.length-1].eq),c:'var(--red)',t:'策略'}];
   bSeries.forEach(b=>endVals.push({v:b.vals[b.vals.length-1],c:b.color,t:b.name}));
   const ovLastIdx=ovVals.map((v,i)=>v!=null?i:-1).filter(i=>i>=0).pop();
   if(ovLastIdx!=null&&ovLastIdx>=0) endVals.push({v:ovVals[ovLastIdx],c:'var(--gold)',t:mode==='orig'?'高开版':'原版'});
   const tcLastIdx=tcVals.map((v,i)=>v!=null?i:-1).filter(i=>i>=0).pop();
-  if(tcLastIdx!=null&&tcLastIdx>=0) endVals.push({v:tcVals[tcLastIdx],c:'var(--blue)',t:'T日收盘(前视理想)'});
-  const swLastIdx=swVals.map((v,i)=>v!=null?i:-1).filter(i=>i>=0).pop();
-  if(swLastIdx!=null&&swLastIdx>=0) endVals.push({v:swVals[swLastIdx],c:'var(--green)',t:'信号换仓(前视理想)'});
+  if(tcLastIdx!=null&&tcLastIdx>=0) endVals.push({v:tcVals[tcLastIdx],c:'var(--blue)',t:'T日收盘+70/2(前视)'});
   let prevY=-99;
   const endLabels=endVals.sort((a,b)=>Y(a.v)-Y(b.v)).map(o=>{
     let y=Y(o.v); if(y-prevY<13) y=prevY+13; prevY=y;
@@ -2761,7 +2767,6 @@ renderRotLive();
     ${benchPts.map((p,i)=>`<polyline points="${p}" fill="none" stroke="${bSeries[i].color}" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.85"/>`).join('')}
     ${ovPts?`<polyline points="${ovPts}" fill="none" stroke="var(--gold)" stroke-width="2" stroke-dasharray="6 3"/>`:''}
     ${tcPts?`<polyline points="${tcPts}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-dasharray="3 2"/>`:''}
-    ${swPts?`<polyline points="${swPts}" fill="none" stroke="var(--green)" stroke-width="2" stroke-dasharray="5 3"/>`:''}
     <polyline points="${pts}" fill="none" stroke="var(--red)" stroke-width="2"/>
     ${endDots}${endLabels}
   </svg>`;
@@ -2769,7 +2774,6 @@ renderRotLive();
   const cum=(nEq(curve[curve.length-1].eq)-1)*100;
   const cumOv=(ovLastIdx!=null&&ovLastIdx>=0)?(ovVals[ovLastIdx]-1)*100:0;
   const cumTC=(tcLastIdx!=null&&tcLastIdx>=0)?(tcVals[tcLastIdx]-1)*100:0;
-  const cumSW=(swLastIdx!=null&&swLastIdx>=0)?(swVals[swLastIdx]-1)*100:0;
   const mddOf=(vals)=>{let pk=1,m=0;for(const v of vals){pk=Math.max(pk,v);m=Math.min(m,v/pk-1);}return m*100;};
   const mdd=mddOf(curve.map(p=>nEq(p.eq)));
   const startD=curve[0].date, endD=curve[curve.length-1].date;
@@ -2871,17 +2875,10 @@ renderRotLive();
     </div>`:'';
   const tcBlock=tcPts?
     `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:9px 12px;margin:10px 0;font-size:12px">
-      <b style="color:var(--blue)">参考备用档（蓝色点线）= 基准+T日收盘（前视理想）</b> ·
+      <b style="color:var(--blue)">参考备用档（蓝色点线）= 基准+T日收盘（前视理想）+70/2</b> ·
       <span>区间收益 <b class="${cls(cumTC)}">${cumTC>0?'+':''}${fmt(cumTC)}%</b></span> ·
       <span>较基准版（${fmt(cum)}%）${cumTC-cum>=0?'+':''}${fmt(cumTC-cum)} 百分点</span>
-      <span style="color:var(--muted)">· 买入价=信号日T日收盘、买入日期也记为信号日T（假设约14:55出信号即按收盘价成交，含前视、仅理论上限、不可实盘）；买入模式 ${RT.buyPxLabel||'T_close'}、无高开过滤/排名卖出。同日期对齐、各自起点归一</span>
-    </div>`:'';
-  const swBlock=swPts?
-    `<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:9px 12px;margin:10px 0;font-size:12px">
-      <b style="color:var(--green)">参考备用档（绿色虚线）= 基准+T日收盘+信号换仓（前视理想）</b> ·
-      <span>区间收益 <b class="${cls(cumSW)}">${cumSW>0?'+':''}${fmt(cumSW)}%</b></span> ·
-      <span>较基准版（${fmt(cum)}%）${cumSW-cum>=0?'+':''}${fmt(cumSW-cum)} 百分点</span>
-      <span style="color:var(--muted)">· 每日收盘算买入候选，候选≠持仓即收盘卖出并同价换入（原三段式风控/破MA20优先）；买入价=信号日T收盘（含前视、不可实盘），无新信号且未触发风控则继续持有。同日期对齐、各自起点归一</span>
+      <span style="color:var(--muted)">· 买入价=信号日T日收盘、买入日期也记为信号日T（假设约14:55出信号即按收盘价成交，含前视、仅理论上限、不可实盘）；叠加持仓RPS20<70连续2日卖出。2026-12-22 替换原T日收盘档，旧数字不作追溯。同日期对齐、各自起点归一</span>
     </div>`:'';
   const gapBlock=(R.gapLimit&&R.skippedGaps&&R.skippedGaps.length)?
     `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:9px 12px;margin:10px 0;font-size:12px">
@@ -2891,10 +2888,10 @@ renderRotLive();
     </div>`:'';
   el.innerHTML=svg+
     `<div class="statline"><span>区间 <b>${startD} ~ ${endD}</b></span><span>区间收益 <b class="${cls(cum)}">${cum>0?'+':''}${fmt2(cum)}%</b></span><span>最大回撤 <b class="down">${fmt2(mdd)}%</b></span><span>轮次 <b>${statTrades.length}</b></span><span>胜率 <b>${fmt(winRate)}%</b></span><span>平均持仓 <b>${fmt(avgDays)}天</b></span></div>`+
-    benchBlock+ovBlock+tcBlock+swBlock+gapBlock+
-    `<div class="note">买入：${R.buyRule}${R.gapLimit?`<br>追高过滤：开盘高开>${R.gapLimit}% 放弃`:''}${R.run10Limit>0?`<br>涨幅拦截：T日选中候选前10日涨幅>${R.run10Limit}% 则整条信号作废、保持空仓（不顺延、不当日回买）`:''}<br>卖出：${R.sellRule}（peak 按持仓期最高收盘价→当日收盘价判定；跌破MA20按收盘价判定）<br><span style="color:var(--ink)">红线=策略净值（空仓持币）${bSeries.length?'，彩色虚线=所选指数':''}${ovPts?'，金色虚线=叠加对照版':''}${tcPts?'，蓝色点线=T日收盘(前视理想)':''}${swPts?'，绿色虚线=信号换仓(前视理想)':''}</span></div>`+
+    benchBlock+ovBlock+tcBlock+gapBlock+
+    `<div class="note">买入：${R.buyRule}${R.gapLimit?`<br>追高过滤：开盘高开>${R.gapLimit}% 放弃`:''}${R.run10Limit>0?`<br>涨幅拦截：T日选中候选前10日涨幅>${R.run10Limit}% 则整条信号作废、保持空仓（不顺延、不当日回买）`:''}<br>卖出：${R.sellRule}（peak 按持仓期最高收盘价→当日收盘价判定；跌破MA20按收盘价判定）<br><span style="color:var(--ink)">红线=策略净值（空仓持币）${bSeries.length?'，彩色虚线=所选指数':''}${ovPts?'，金色虚线=叠加对照版':''}${tcPts?'，蓝色点线=T日收盘+70/2(前视理想)':''}</span></div>`+
     `<div style="margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:13px">轮动明细</b>`+
-      `<span class="tabs" id="rpsTradeTabs" style="display:inline-flex"><button data-tmode="orig" class="${tradeMode==='orig'?'on':''}">基准+拦截版</button><button data-tmode="gap" class="${tradeMode==='gap'?'on':''}">高开+拦截版（防追高）</button>${hasTC?`<button data-tmode="tc" class="${tradeMode==='tc'?'on':''}">基准+T日收盘（前视理想）</button>`:''}${hasSW?`<button data-tmode="sw" class="${tradeMode==='sw'?'on':''}">基准+T日收盘+信号换仓（前视理想）</button>`:''}</span>`+
+      `<span class="tabs" id="rpsTradeTabs" style="display:inline-flex"><button data-tmode="orig" class="${tradeMode==='orig'?'on':''}">基准+拦截版</button>${hasO702?`<button data-tmode="orig702" class="${tradeMode==='orig702'?'on':''}" style="font-size:11px;opacity:.88" title="候选·未上线：在现役卖出链后叠加持仓RPS20<70连续2日卖出">基准+70/2候选</button>`:''}<button data-tmode="gap" class="${tradeMode==='gap'?'on':''}">高开+拦截版（防追高）</button>${hasG702?`<button data-tmode="gap702" class="${tradeMode==='gap702'?'on':''}" style="font-size:11px;opacity:.88" title="候选·未上线：在现役卖出链后叠加持仓RPS20<70连续2日卖出">高开+70/2候选</button>`:''}${hasTC?`<button data-tmode="tc" class="${tradeMode==='tc'?'on':''}">基准+T日收盘（前视理想）+70/2</button>`:''}</span>`+
       `<span style="font-size:11px;color:var(--muted)">${rpsVerLabel} · 卖出日在区间内或区间末持有，最近16轮；跨区间买入轮次标注「区间内收益」</span></div>`+(hld+trades||'<div class="note">该区间无交易</div>')+
     (periodTrades.length>16?`<div class="note">区间内共 ${periodTrades.length} 轮，仅展示最近16轮</div>`:'');
     // 明细版本切换按钮（在明细区，与曲线版本解耦）
@@ -2906,16 +2903,13 @@ renderRotLive();
   // 切换按钮: 曲线区只保留"叠加对照版曲线"，版本切换已移至明细区
   const hasGap=RG&&RG.curve&&RG.curve.length;
   const overlayHtml=(hasGap?`<label style="font-size:12px;cursor:pointer;color:var(--muted);margin-right:14px"><input type="checkbox" id="replayGapOverlay" ${showGap?'checked':''} style="vertical-align:middle"> 叠加对照版（高开+拦截）</label>`:'')
-    +(hasTC?`<label style="font-size:12px;cursor:pointer;color:var(--muted);margin-right:14px"><input type="checkbox" id="replayTCOverlay" ${showTC?'checked':''} style="vertical-align:middle"> 叠加参考备用档（基准+T日收盘·前视理想）</label>`:'')
-    +(hasSW?`<label style="font-size:12px;cursor:pointer;color:var(--green)"><input type="checkbox" id="replaySWOverlay" ${showSW?'checked':''} style="vertical-align:middle"> 叠加参考档（T收盘+信号换仓·前视理想）</label>`:'');
+    +(hasTC?`<label style="font-size:12px;cursor:pointer;color:var(--muted);margin-right:14px"><input type="checkbox" id="replayTCOverlay" ${showTC?'checked':''} style="vertical-align:middle"> 叠加参考档（基准+T日收盘+70/2·前视理想）</label>`:'');
   if(overlayHtml){
     tabsEl.innerHTML=overlayHtml;
     const ovCb=document.getElementById('replayGapOverlay');
     if(ovCb)ovCb.onchange=()=>{showGap=ovCb.checked;render();};
     const tcCb=document.getElementById('replayTCOverlay');
     if(tcCb)tcCb.onchange=()=>{showTC=tcCb.checked;render();};
-    const swCb=document.getElementById('replaySWOverlay');
-    if(swCb)swCb.onchange=()=>{showSW=swCb.checked;render();};
   }else{tabsEl.style.display='none';}
   const cFirst=R0.curve[0].date, cLast=R0.curve[R0.curve.length-1].date;
   rangeEl.innerHTML=RANGES.map(r=>`<button data-range="${r.k}" class="${r.k===range?'on':''}">${r.label}</button>`).join('')+

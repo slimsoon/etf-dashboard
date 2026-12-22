@@ -16,8 +16,11 @@ LONG_CACHE = os.path.join(DATA, 'kline_long.json')
 HIST_RPS = os.path.join(DATA, 'rps_history.json')   # 逐日RPS截面(回测基础)
 REPLAY_CACHE = os.path.join(DATA, 'replay_cache.json')
 REPLAY_GAP_CACHE = os.path.join(DATA, 'replay_gap_cache.json')  # 高开过滤版
-REPLAY_TCLOSE_CACHE = os.path.join(DATA, 'replay_tclose_cache.json')  # 基准+T日收盘(前视理想)档(看板叠加备用档)
-REPLAY_SWITCH_CACHE = os.path.join(DATA, 'replay_switch_cache.json')  # 基准+T日收盘+信号换仓(前视理想)档(看板叠加备用档)
+REPLAY_TCLOSE_CACHE = os.path.join(DATA, 'replay_tclose_cache.json')  # 基准+T日收盘(前视理想)+70/2档(2026-12-22用户拍板替换)
+REPLAY_SWITCH_CACHE = os.path.join(DATA, 'replay_switch_cache.json')  # 基准+T日收盘+信号换仓(前视理想)档(仅留档, 看板RPS区已删)
+# 70/2 候选副标签缓存(2026-12-22新增): 与 orig/gap 同源, 仅叠加"持仓RPS20<70连续2日卖出", 未上线
+REPLAY_ORIG_702_CACHE = os.path.join(DATA, 'replay_orig_702.json')
+REPLAY_GAP_702_CACHE = os.path.join(DATA, 'replay_gap_702.json')
 GAP_LIMIT = 1.0  # 买入日高开超过前收盘 1% 则放弃该信号
 EQWEIGHT_CACHE = os.path.join(DATA, 'eqweight_cache.json')  # ETF池等权净值曲线
 NAV_CACHE = os.path.join(DATA, 'nav_all.json')  # 全池历史单位净值(高溢价过滤)
@@ -379,7 +382,7 @@ def nav_premium(code, date, px):
     return (px / nav - 1) * 100 if nav > 0 else None
 
 
-def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None, trend_data=None, run10_limit=0, rank_exit_need=0, buy_px_mode='T1_open', switch_signal=False, exit_mode='b_stage'):
+def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None, trend_data=None, run10_limit=0, rank_exit_need=0, buy_px_mode='T1_open', switch_signal=False, exit_mode='b_stage', hold_rps=None, start_idx=0, init_state=None):
     """轮动策略: 买RPS20>95 & RPS60>80 & 连续3日进RPS20前5; 卖三段式风控或跌破MA20(现役)
     候选排序=趋势分(原站口径): RPS20×连续(RPS20>=90)天数 + RPS20×连续前10天数×0.5
     gap_limit>0 时, 买入日高开超过前收盘 gap_limit% 则放弃信号(T+1防追高)
@@ -399,7 +402,11 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
       ③ 峰值浮盈≥5% 且 收盘价peak回撤≥4% → 锁利退出(移动止盈收紧)。
       分档依据=峰值浮盈(gain=peak/买入价-1), 非当前收益(ret); 2026-12-20 修正为与动量引擎/实时信号/计算器统一。
       其余卖出(跌破MA20/排名/信号切换)与买入信号完全不变。
-      2026-12-20 用户拍板: 默认值改为 b_stage 作为现役口径; 'legacy'=旧回撤6%仅供对照。"""
+      2026-12-20 用户拍板: 默认值改为 b_stage 作为现役口径; 'legacy'=旧回撤6%仅供对照。
+    hold_rps=(阈值,连续天数) 时(2026-12-22新增), 在现役卖出链(三段式→MA20)之后叠加
+      "持仓 RPS20<阈值 连续N日卖出"; 默认None=现役行为完全不变。
+    start_idx/init_state(2026-12-22新增, 供影子账本增量推进): 从 start_idx 开始回放,
+      并用 init_state 冻结的 holding/pending/equity/holdRpsStreak 起步; 默认 0/None=现役行为不变。"""
     out_path = out_path or (REPLAY_GAP_CACHE if gap_limit else REPLAY_CACHE)
     if trend_data is None:
         trend_data = precompute_trend(snapshots)
@@ -423,6 +430,12 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
     premium_filtered = []  # 因高溢价被剔除的候选
     run10_blocked = []     # 因前10日涨幅>阈值被作废的买入信号
     rank_streak = 0        # 持仓趋势分排名连续跌出前3的天数(rank_exit_need>0时有效)
+    hold_rps_streak = {}   # 持仓RPS20<阈值连续天数(hold_rps时有效)
+    if init_state:
+        holding = init_state.get('holding')
+        pending = init_state.get('pending')
+        equity = init_state.get('equity', 1.0)
+        hold_rps_streak = dict(init_state.get('holdRpsStreak') or {})
     rank_exits = []        # 因排名连续跌出前3而触发的卖出记录
     switch_exits = []      # 因"当日买入候选≠当前持仓"信号切换而触发的卖出记录(switch_signal时有效)
 
@@ -504,7 +517,8 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
             return True, '锁利4%(收盘peak)'
         return False, ''
 
-    for i, snap in enumerate(snapshots):
+    for i in range(start_idx, len(snapshots)):
+        snap = snapshots[i]
         date = snap['date']
         price = snap['px']
         ma = snap['ma20']
@@ -554,6 +568,7 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                            'gapPct': round(gap_pct, 2)}
                 holding.update(pending['sig'])   # 把T日信号快照带入持仓记录
                 rank_streak = 0  # 新持仓重新计排名连续跌出天数
+                hold_rps_streak[c] = 0  # 新持仓重新计RPS走弱天数
             pending = None
 
         # --- 净值更新(先盯市, 再判卖出, 确保卖出当日涨跌被计入) ---
@@ -593,6 +608,13 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
                     sell = True; reason = _mv_reason
                 elif c in ma and cur_px and cur_px < ma[c]:
                     sell = True; reason = '跌破MA20'
+                elif hold_rps:
+                    # 70/2 候选(2026-12-22): 现役三段式→MA20 之后叠加"持仓RPS20<阈值连续N日卖出"
+                    _thr, _days = hold_rps
+                    _r20 = snapshots[i]['rps'].get(c, {}).get('20', 0) or 0
+                    hold_rps_streak[c] = hold_rps_streak.get(c, 0) + 1 if _r20 < _thr else 0
+                    if hold_rps_streak[c] >= _days:
+                        sell = True; reason = f'持仓RPS20<{_thr}连续{_days}日'
                 elif rank_exit_need > 0 and rank_streak >= rank_exit_need:
                     sell = True; reason = f'排名跌出前3(连续{rank_exit_need}日)'
                     rank_exits.append({'date': date, 'code': c, 'name': names.get(c, c),
@@ -767,6 +789,7 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
         'sellRule': (('固定止损-8% / 浮盈<5%收盘peak回撤6%守本 / 浮盈≥5%收盘peak回撤4%锁利(三段式)任一触发即退出；'
                       if exit_mode == 'b_stage' else '回撤6%或跌破20日均线任一触发即退出；')
                      + (f'或趋势分全池排名连续{rank_exit_need}日跌出前3即卖出换可下单第一；' if rank_exit_need > 0 else '')
+                     + (f'或持仓RPS20<{hold_rps[0]}连续{hold_rps[1]}日卖出(70/2候选,未上线)；' if hold_rps else '')
                      + '空仓期持币观望'),
         'selectRule': '趋势分 = RPS20×连续(RPS20≥90)天数 + RPS20×连续前10天数×0.5',
         'gapLimit': gap_limit,
@@ -786,6 +809,8 @@ def build_replay(snapshots, names, codes, gap_limit=0, save=True, out_path=None,
         'switchSignal': switch_signal,
         'switchExits': list(reversed(switch_exits)),
         'switchExitCount': len(switch_exits),
+        'holdRps': list(hold_rps) if hold_rps else None,
+        'holdRpsStreak': dict(hold_rps_streak),
     }
     if save:
         json.dump(result, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False)
@@ -938,14 +963,26 @@ def main():
     print(f'[replay-gap>{GAP_LIMIT}%] {replay_gap["rounds"]}轮 | 累计{replay_gap["cumulative"]}% | '
           f'回撤{replay_gap["maxDrawdown"]}% | 规避高开{len(replay_gap["skippedGaps"])}次 | '
           f'run10拦截{replay_gap["run10BlockedCount"]}次')
-    # 基准+T日收盘(前视理想)档: 同一份 names/snaps/trend_data 直接生成(看板叠加备用档)。
-    # 与基准版同源, 差异仅来自买入价=信号日(T日)收盘价(假设14:55左右出信号即按收盘价成交,
-    # 属前视理想口径、只作理论上限参考, 不可实盘)。无高开过滤、无排名卖出。
-    # 无需联网二次取名称, 避免独立脚本复刻校验因名称抖动静默ABORT。CI 7步与本地一键更新的第1步即自动产出。
+    # 基准+T日收盘(前视理想)+70/2档: 2026-12-22 用户拍板, 把原 T日收盘档直接替换为叠加
+    # "持仓RPS20<70连续2日卖出"的版本。买入价=信号日(T日)收盘价, 含前视、不可实盘, 仅理论参考。
+    # 口径断点: 原无70/2版 197.9%(近两年) / 371.8%(全历史), 与 README/速查表旧数字不再追溯;
+    # 新口径见 results_compare_70_2/REPORT.md 与 results_compare_70_2_fullhist/REPORT.md。
+    HOLD_702 = (70, 2)
     replay_tclose = build_replay(snaps, names, codes, trend_data=trend_data,
-                                 run10_limit=RUN10_LIMIT, buy_px_mode='T_close')
-    print(f'[replay-tclose 前视理想] {replay_tclose["rounds"]}轮 | 累计{replay_tclose["cumulative"]}% | '
-          f'回撤{replay_tclose["maxDrawdown"]}% | T日收盘买(前视)')
+                                 run10_limit=RUN10_LIMIT, buy_px_mode='T_close',
+                                 hold_rps=HOLD_702)
+    print(f'[replay-tclose+70/2 前视理想] {replay_tclose["rounds"]}轮 | 累计{replay_tclose["cumulative"]}% | '
+          f'回撤{replay_tclose["maxDrawdown"]}% | T日收盘买(前视) + 持仓RPS20<70连续2日卖')
+    # 70/2 候选副标签缓存: 与 orig / gap 同源, 仅多一条 70/2 卖出, 供看板"轮动明细"日常观察,
+    # 未上线、现役主档仍为无70/2的 replay_cache / replay_gap_cache。
+    replay_orig_702 = build_replay(snaps, names, codes, trend_data=trend_data,
+                                   run10_limit=RUN10_LIMIT, hold_rps=HOLD_702)
+    replay_gap_702 = build_replay(snaps, names, codes, gap_limit=GAP_LIMIT, trend_data=trend_data,
+                                  run10_limit=RUN10_LIMIT, hold_rps=HOLD_702)
+    print(f'[replay-orig+70/2 候选] {replay_orig_702["rounds"]}轮 | 累计{replay_orig_702["cumulative"]}% | '
+          f'回撤{replay_orig_702["maxDrawdown"]}%')
+    print(f'[replay-gap+70/2 候选] {replay_gap_702["rounds"]}轮 | 累计{replay_gap_702["cumulative"]}% | '
+          f'回撤{replay_gap_702["maxDrawdown"]}%')
     # 基准+T日收盘+信号换仓(前视理想)档: 在T_close档基础上叠加"信号切换"——
     # 每个交易日收盘算当日买入候选, 候选代码≠持仓即卖出(现役三段式风控/破MA20优先),
     # 当日同价换入(T收盘), 无新信号且未触发风控则继续持有。含前视、仅理论上限参考、不可实盘。
@@ -958,7 +995,9 @@ def main():
     eqw = build_eqweight(snaps)
     for rp, path in [(replay, REPLAY_CACHE), (replay_gap, REPLAY_GAP_CACHE),
                      (replay_tclose, REPLAY_TCLOSE_CACHE),
-                     (replay_switch, REPLAY_SWITCH_CACHE)]:
+                     (replay_switch, REPLAY_SWITCH_CACHE),
+                     (replay_orig_702, REPLAY_ORIG_702_CACHE),
+                     (replay_gap_702, REPLAY_GAP_702_CACHE)]:
         rp['eqWeight'] = eqw['curve']
         json.dump(rp, open(path, 'w', encoding='utf-8'), ensure_ascii=False)
     print(f'[eqweight] {eqw["count"]}日 | 期末净值{eqw["curve"][-1]["eq"]}')
