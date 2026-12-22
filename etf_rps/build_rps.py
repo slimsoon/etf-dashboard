@@ -2674,6 +2674,7 @@ renderRotLive();
   const hasTC=!!(RT&&RT.curve&&RT.curve.length);
   const hasO702=!!(RO702&&RO702.curve&&RO702.curve.length);
   const hasG702=!!(RG702&&RG702.curve&&RG702.curve.length);
+  const O702C='#7c3aed', G702C='#0d9488';  // 70/2候选曲线颜色: 提到render外, 供render内曲线与render外勾选框标签共用(避免作用域ReferenceError)
 
   function sliceCurve(curve,rk){
     if(!curve||!curve.length) return [];
@@ -2736,7 +2737,6 @@ renderRotLive();
   }
   // 70/2 候选曲线(紫色=基准+70/2、青色=高开+70/2, 均候选未上线): 同日期对齐、各自起点归一
   let o702Vals=[], g702Vals=[];
-  const O702C='#7c3aed', G702C='#0d9488';
   if(showO702&&hasO702){
     const omap={};RO702.curve.forEach(p=>omap[p.date]=p.eq);
     const oBase=omap[curve[0].date];
