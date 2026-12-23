@@ -1,6 +1,6 @@
 {
  "date": "2026-12-22",
- "generatedAt": "2026-12-23 00:09:50",
+ "generatedAt": "2026-12-23 11:52:29",
  "holding": {
   "code": "515650",
   "name": "消费50ETF富国",
@@ -23,7 +23,7 @@
   "r60": 91.1,
   "streak5": 6,
   "score": 867.6,
-  "premium": -0.05,
+  "premium": -0.07,
   "premiumSrc": "IOPV",
   "leadDays": 4,
   "runup10": 9.06,
@@ -61,7 +61,7 @@
    {
     "k": "溢价 ≤ 5%（IOPV）",
     "pass": true,
-    "cur": "-0.05%",
+    "cur": "-0.07%",
     "thr": "≤5%"
    },
    {
