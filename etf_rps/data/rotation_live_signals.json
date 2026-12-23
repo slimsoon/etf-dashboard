@@ -1,6 +1,6 @@
 {
  "date": "2026-12-23",
- "generatedAt": "2026-12-23 14:58:35",
+ "generatedAt": "2026-12-23 15:32:01",
  "holding": {
   "code": "515650",
   "name": "消费50ETF富国",
@@ -20,13 +20,13 @@
   "name": "机器人ETF易方达",
   "rank": 1,
   "r20": 100.0,
-  "r60": 84.8,
+  "r60": 85.7,
   "streak5": 7,
   "score": 1050.0,
-  "premium": 0.1,
+  "premium": 0.03,
   "premiumSrc": "IOPV",
   "leadDays": 5,
-  "runup10": 4.23,
+  "runup10": 5.02,
   "run10Blocked": false,
   "run10Limit": 15.0,
   "allPass": true,
@@ -43,7 +43,7 @@
    {
     "k": "RPS60 > 80",
     "pass": true,
-    "cur": "84.8",
+    "cur": "85.7",
     "thr": ">80"
    },
    {
@@ -61,13 +61,13 @@
    {
     "k": "溢价 ≤ 5%（IOPV）",
     "pass": true,
-    "cur": "+0.10%",
+    "cur": "+0.03%",
     "thr": "≤5%"
    },
    {
     "k": "前10日涨幅 ≤ 15%(防追高)",
     "pass": true,
-    "cur": "+4.23%",
+    "cur": "+5.02%",
     "thr": "≤15%"
    },
    {
