@@ -1,17 +1,17 @@
 {
- "date": "2026-12-23",
- "generatedAt": "2026-12-24 11:52:44",
+ "date": "2026-12-24",
+ "generatedAt": "2026-12-24 15:04:30",
  "holding": {
   "code": "515650",
   "name": "消费50ETF富国",
   "buy": "2026-11-05",
   "buyPx": 1.125,
-  "lastPx": 1.195,
+  "lastPx": 1.19,
   "peak": 1.215,
-  "retPct": 6.22,
-  "ddPct": 1.65,
+  "retPct": 5.78,
+  "ddPct": 2.06,
   "peakGainPct": 8.0,
-  "ma20": 1.1817,
+  "ma20": 1.1837,
   "t0": false,
   "canSell": true
  },
@@ -20,13 +20,13 @@
   "name": "机器人ETF易方达",
   "rank": 1,
   "r20": 100.0,
-  "r60": 85.7,
-  "streak5": 7,
-  "score": 1050.0,
-  "premium": -0.06,
+  "r60": 91.1,
+  "streak5": 8,
+  "score": 1200.0,
+  "premium": 0.15,
   "premiumSrc": "IOPV",
-  "leadDays": 5,
-  "runup10": 4.94,
+  "leadDays": 0,
+  "runup10": 10.08,
   "run10Blocked": false,
   "run10Limit": 15.0,
   "allPass": true,
@@ -43,31 +43,31 @@
    {
     "k": "RPS60 > 80",
     "pass": true,
-    "cur": "85.7",
+    "cur": "91.1",
     "thr": ">80"
    },
    {
     "k": "连续3日进RPS20前5",
     "pass": true,
-    "cur": "7天",
+    "cur": "8天",
     "thr": "≥3天"
    },
    {
     "k": "趋势分最高 / 溢价顺延",
     "pass": true,
-    "cur": "第1名 · 分1050.0",
+    "cur": "第1名 · 分1200.0",
     "thr": "第1名"
    },
    {
     "k": "溢价 ≤ 5%（IOPV）",
     "pass": true,
-    "cur": "-0.06%",
+    "cur": "+0.15%",
     "thr": "≤5%"
    },
    {
     "k": "前10日涨幅 ≤ 15%(防追高)",
     "pass": true,
-    "cur": "+4.94%",
+    "cur": "+10.08%",
     "thr": "≤15%"
    },
    {
@@ -87,10 +87,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 14.22,
-   "cur": "收益 +6.22%",
+   "distPct": 13.78,
+   "cur": "收益 +5.78%",
    "thr": "≤ -8%",
-   "distText": "还需跌 14.22% 到 -8%"
+   "distText": "还需跌 13.78% 到 -8%"
   },
   {
    "id": "守本6%",
@@ -99,8 +99,8 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 4.35,
-   "cur": "浮盈 +8.0% / 回撤 1.65%",
+   "distPct": 3.94,
+   "cur": "浮盈 +8.0% / 回撤 2.06%",
    "thr": "浮盈<5% 且 回撤≥6%",
    "distText": "已进守利档(浮盈≥5%)，本条不适用"
   },
@@ -111,10 +111,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 2.35,
-   "cur": "浮盈 +8.0% / 回撤 1.65%",
+   "distPct": 1.94,
+   "cur": "浮盈 +8.0% / 回撤 2.06%",
    "thr": "浮盈≥5% 且 回撤≥4%",
-   "distText": "还需回落 2.35% 到 -4%（峰值 1.215）"
+   "distText": "还需回落 1.94% 到 -4%（峰值 1.215）"
   },
   {
    "id": "跌破MA20",
@@ -123,10 +123,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 1.11,
-   "cur": "1.195",
-   "thr": "MA20=1.1817",
-   "distText": "还需跌 1.11% 破 MA20"
+   "distPct": 0.53,
+   "cur": "1.190",
+   "thr": "MA20=1.1837",
+   "distText": "还需跌 0.53% 破 MA20"
   }
  ],
  "anyTriggered": false,
