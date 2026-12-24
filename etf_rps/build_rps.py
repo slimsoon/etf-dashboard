@@ -619,8 +619,8 @@ def main():
         payload['navDate'] = max(_navdates) if _navdates else None
     except Exception:
         payload['navDate'] = None
-    # IOPV 快照(收盘定格): 供买入信号卡/明日候选表/实时判定区展示「实时溢价」提醒。
-    # 仅展示层; 回测闸门 premium 仍用单位净值(nav_all.json), 口径不变。
+    # IOPV 快照(收盘定格): 供买入信号卡/明日候选表/实时判定区展示「实时溢价」与明日候选闸门。
+    # 历史回测闸门 premium 仍用单位净值(nav_all.json), 口径不变; 仅最新截面用 IOPV。
     try:
         _iopv_map = fetch_iopv(codes)
         payload['iopvMap'] = _iopv_map
@@ -629,6 +629,14 @@ def main():
     except Exception as _e:
         print('  [warn] IOPV 快照失败(前端刷新可回退):', _e)
         payload['iopvMap'] = {}
+    _iopv_map = payload.get('iopvMap') or {}
+    def _iopv_premium(code):
+        """现价/IOPV-1(%); 字段77缺失时用 px/iopv 现算, 无 IOPV 返回None。"""
+        iv = _iopv_map.get(code, {})
+        prem = iv.get('prem')
+        if prem is None and iv.get('px') and iv.get('iopv'):
+            prem = (iv['px'] / iv['iopv'] - 1) * 100
+        return round(prem, 2) if prem is not None else None
     # 注入回测/归档数据
     replay_path = os.path.join(DATA, 'replay_cache.json')
     rps_hist_path = os.path.join(DATA, 'rps_history.json')
@@ -845,10 +853,9 @@ def main():
                 # 与实盘判定卡当日口径一致; 历史日无 IOPV 存档仍用单位净值(滞后, 仅回溯参考)。
                 # IOPV 缺失回退单位净值。
                 if use_iopv:
-                    iv = _iopv_map.get(code, {})
-                    prem = iv.get('prem')
+                    prem = _iopv_premium(code)
                     if prem is not None:
-                        return round(prem, 2)
+                        return prem
                 if code not in _navmap: return None
                 vals = _navmap[code]; ds = sorted(vals.keys())
                 k = _bisect.bisect_right(ds, d) - 1
@@ -900,6 +907,72 @@ def main():
                     'premSrc': 'IOPV' if _is_latest else '净值'})
             payload['signalArchive'] = list(reversed(_sigarc))  # 最新在前
             payload['signalArchiveLimit'] = _RUN10_LIMIT
+
+            # ===== 明日候选表溢价闸门改为 IOPV 口径(2026-12-24 用户拍板) =====
+            # 背景: 历史回放/回测用单位净值(nav_all.json), 收盘后 T 日净值常晚于 CI 入库,
+            # 用 T-1 净值会算出"伪溢价"(如 159530 1.424/1.3394-1=+6.31%)把合格标的误剔除。
+            # 现只对最新截面的"明日候选"表(buyableCandidates)改用 IOPV 溢价闸门,
+            # 与实盘买入信号卡 / signalArchive 最新日同口径; IOPV 缺失才回退单位净值。
+            # 历史回放收益/交易明细/溢价剔除明细完全不动, 避免污染历史回测结果。
+            _si_last = len(snaps) - 1
+            _last_date = snaps[_si_last]['date']
+            def _streak5_at(si, code):
+                n = 0
+                for j in range(si, -1, -1):
+                    if code in _day_top5[j]:
+                        n += 1
+                    else:
+                        break
+                return n
+            def _qual_iopv_at(si):
+                r = snaps[si]['rps']
+                order = sorted(trend_by_day[si].items(), key=lambda kv: (-kv[1], kv[0]))
+                out = []
+                for c, score in order:
+                    rv = r.get(c, {})
+                    if rv.get('20', 0) <= 95 or rv.get('60', 0) <= 80:
+                        continue
+                    s5 = _streak5_at(si, c)
+                    if s5 < 3:
+                        continue
+                    ip = _iopv_premium(c)
+                    pr = ip if ip is not None else _premium_of(c, snaps[si]['date'])
+                    if pr is not None and pr > 5.0:
+                        continue
+                    out.append((c, score, s5, pr, ip is not None))
+                return out
+            _qual_last = _qual_iopv_at(_si_last)
+            _prev_order = sorted(trend_by_day[_si_last - 1].items(),
+                                 key=lambda kv: (-kv[1], kv[0])) if _si_last >= 1 else []
+            _prev_rank = {c: i for i, (c, _) in enumerate(_prev_order, 1)}
+            _qset = {x[0] for x in _qual_last}
+            for _key in ('replay', 'replayGap', 'replayTclose',
+                         'replayOrig702', 'replayGap702', 'replaySwitch'):
+                _obj = payload.get(_key)
+                if not isinstance(_obj, dict) or _obj.get('candidateDate') != _last_date:
+                    continue
+                _entries = []
+                for _rank, (c, score, s5, pr, from_iopv) in enumerate(_qual_last[:5], 1):
+                    rv = snaps[_si_last]['rps'].get(c, {})
+                    _entries.append({
+                        'code': c, 'name': names.get(c, c), 'rank': _rank,
+                        'prevRank': _prev_rank.get(c),
+                        'score': round(score, 1),
+                        'r20': rv.get('20', 0), 'r60': rv.get('60', 0),
+                        'buyOk': True, 'streak5': s5,
+                        'inTop5': c in _day_top5[_si_last],
+                        'premium': pr, 'premiumSrc': 'IOPV' if from_iopv else '净值',
+                        'navPremium': _premium_of(c, _last_date),
+                    })
+                _obj['buyableCandidates'] = _entries
+                _obj['buyablePremiumSrc'] = ('IOPV' if any(e['premiumSrc'] == 'IOPV' for e in _entries)
+                                             else '净值')
+                for _x in (_obj.get('candidates') or []):
+                    if isinstance(_x, dict) and _x.get('code'):
+                        _x['buyOk'] = _x['code'] in _qset
+            print(f'[明日候选] IOPV 闸门: 合格 {len(_qual_last)} 只, '
+                  f'榜首 {_qual_last[0][0] if _qual_last else "无"}, '
+                  f'IOPV 有效 {sum(1 for c in _qset if _iopv_premium(c) is not None)}/{len(_qset)}')
 
             # ===== 一致性守卫2(2026-12-15 彻底派) =====
             # 实盘信号判定卡(rotationLiveSignals, 已改用 unified_snaps 同源截面) 与
@@ -2617,7 +2690,7 @@ renderRotLive();
   const el=document.getElementById('buySignal'); if(!el)return;
   const R=D.replay||{};
   const bs=R.buyableCandidates||[];
-  // 完整买入口径: RPS20>95 & RPS60>80 & 连续3日进前5 & 溢价≤5%
+  // 完整买入口径: RPS20>95 & RPS60>80 & 连续3日进前5 & IOPV溢价≤5%(2026-12-24 改, 不再受T-1净值滞后)
   // "#"用全池趋势分名次(与"昨N"同分母), 从趋势分榜候选映射; 查不到则回退自身rank
   const poolRank={}; (R.candidates||[]).forEach(x=>poolRank[x.code]=x.rank);
   const move=(x)=>x.prevRank&&x.prevRank!==poolRank[x.code]?` <span style="color:var(--muted);font-size:10px">昨${x.prevRank}</span>`:'';
@@ -2626,18 +2699,19 @@ renderRotLive();
   const _navTip=D.navDate?`（净值截至 ${D.navDate}）`:'';
   const rowBuy=(x,i)=>{
     const pr=poolRank[x.code]!=null?poolRank[x.code]:x.rank;
-    const _pm=(x.premium!=null)?`<span class="${x.premium>5?'down':'up'}" title="收盘价/当日单位净值−1 ${_navTip}">${x.premium>0?'+':''}${fmt2(x.premium)}%</span>`:'<span style="color:var(--muted)" title="净值缺失，未参与溢价过滤">—</span>';
+    const _nv=(x.navPremium!=null?x.navPremium:x.premium);
+    const _pm=(_nv!=null)?`<span style="color:var(--muted)" title="收盘价/当日单位净值−1 ${_navTip}；仅参考，不参与本表筛选">${_nv>0?'+':''}${fmt2(_nv)}%</span>`:'<span style="color:var(--muted)" title="净值缺失">—</span>';
     const _io=premCell(x.code,x.premium);
     const io=iopvOf(x.code); const hi=io&&io.prem>PREM_LIMIT;
-    const st=hi?`<span class="sig sig-作废" title="IOPV 实时溢价>${PREM_LIMIT}%，次日开盘勿追买">高溢价·勿买</span>`:`<span class="sig sig-建仓" title="满足完整买入条件：RPS20>95、RPS60>80、连续3日进前5、溢价≤5%">可买</span>`;
+    const st=hi?`<span class="sig sig-作废" title="IOPV 实时溢价>${PREM_LIMIT}%，次日开盘勿追买">高溢价·勿买</span>`:`<span class="sig sig-建仓" title="满足完整买入条件：RPS20>95、RPS60>80、连续3日进前5、IOPV溢价≤5%">可买</span>`;
     const base=`<tr${hi?' style="background:rgba(230,60,60,.07)"':''}><td title="全池趋势分名次">${pr}${move(x)}</td><td class="code">${x.code}</td><td>${x.name}</td><td class="up">${fmt(x.score)}</td><td>${fmt(x.r20)}</td><td>${fmt(x.r60)}</td><td>${_pm}</td><td>${_io}</td><td>${st}</td></tr>`;
     if(i===0&&RLS.code&&RLS.code===x.code) return base.replace(`<td>${x.name}</td>`,`<td>${x.name}${leadMark(RLS,'需先过买入门槛（RPS20&gt;95、RPS60&gt;80、连续3日进前5）才计入，未合格日中断重算')}</td>`);
     return base;
   };
-  const tableBuy=(rows)=>`<table><thead><tr><th title="全池趋势分名次，与昨N同口径"># ⓘ</th><th>代码</th><th>名称</th><th>趋势分</th><th>RPS20</th><th>RPS60</th><th title="信号日收盘价/当日单位净值−1，>5% 已剔除；净值缺失不过滤${_navTip?'，'+_navTip:''}">净值溢价 ⓘ</th><th title="现价/IOPV−1，实时估值；>5% 醒目标红，次日开盘勿追买">IOPV溢价 ⓘ</th><th>状态</th></tr></thead><tbody>${rows.map(rowBuy).join('')}</tbody></table>`;
+  const tableBuy=(rows)=>`<table><thead><tr><th title="全池趋势分名次，与昨N同口径"># ⓘ</th><th>代码</th><th>名称</th><th>趋势分</th><th>RPS20</th><th>RPS60</th><th title="信号日收盘价/当日单位净值−1 ${_navTip}；仅参考，不参与本表筛选">净值溢价 ⓘ</th><th title="现价/IOPV−1，本表溢价闸门：>5% 已剔除；实时刷新超阈值标红，次日开盘勿追买">IOPV溢价(闸门) ⓘ</th><th>状态</th></tr></thead><tbody>${rows.map(rowBuy).join('')}</tbody></table>`;
   const _candStamp=(D.dataStamp&&D.dataStamp.isLive)?`<b style="color:var(--gold)">${R.candidateDate||''} 盘中未收盘截面 · 收盘前可能变化</b>`:`<span style="color:var(--green)">${R.candidateDate||''} 收盘定稿截面</span>`;
   el.innerHTML+=`<div class="cand-box"><h3>明日候选 · 真正可下单候选 <span style="font-size:11px;font-weight:400">${_candStamp}</span></h3>`+
-    `<div class="note" style="margin-top:0">只列出<b>满足完整买入条件</b>的候选（RPS20&gt;95、RPS60&gt;80、连续3日进RPS20前5、溢价≤5%），按趋势分倒序；榜首带霸榜天数与前10日涨幅。<br><b>此表趋势分＝${R.candidateDate||''} 当前截面实时值</b>，与上方持仓卡「信号日趋势分」同一公式、但<b>日期不同不可直接比较</b>——强势天数衰减，分数会随时间回落。<br><b>净值溢价</b>列＝信号日收盘价/单位净值−1（回测闸门口径，>5% 已剔除，净值截至 ${D.navDate||'—'}）；<b>IOPV溢价</b>列＝现价/IOPV−1（实时估值，点顶部「刷新实时行情」可更新），反映当下真实溢价——<b>IOPV>5% 已标红「勿买」并弹出预警，次日开盘请勿追高</b>。两列口径不同：前者决定回测入选，后者提示实盘风险。</div>`+
+    `<div class="note" style="margin-top:0">只列出<b>满足完整买入条件</b>的候选（RPS20&gt;95、RPS60&gt;80、连续3日进RPS20前5、<b>IOPV溢价≤5%</b>），按趋势分倒序；榜首带霸榜天数与前10日涨幅。<br><b>此表趋势分＝${R.candidateDate||''} 当前截面实时值</b>，与上方持仓卡「信号日趋势分」同一公式、但<b>日期不同不可直接比较</b>——强势天数衰减，分数会随时间回落。<br><b>IOPV溢价(闸门)</b>列＝现价/IOPV−1（2026-12-24 起本表改用 IOPV 口径，彻底消除 T-1 单位净值滞后造成的伪溢价；与买入信号卡同口径，IOPV 缺失才回退单位净值）；点顶部「刷新实时行情」可更新，<b>IOPV>5% 已剔除/标红「勿买」并弹出预警，次日开盘请勿追高</b>。<br><b>净值溢价</b>列＝信号日收盘价/单位净值−1（净值截至 ${D.navDate||'—'}），<b>仅作参考、不参与本表筛选</b>；历史回测收益与交易明细仍沿用单位净值口径不变。</div>`+
     bs.filter(x=>{const io=iopvOf(x.code);return io&&io.prem>PREM_LIMIT;})
       .map(x=>iopvAlert(x.code,(x.name||'')+' IOPV溢价高企')).join('')+
     (bs.length?tableBuy(bs):'<div class="note">今日无满足全部买入条件的候选。</div>')+
