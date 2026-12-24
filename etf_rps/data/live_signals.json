@@ -1,6 +1,6 @@
 {
  "date": "2026-12-24",
- "generatedAt": "2026-12-24 18:59:58",
+ "generatedAt": "2026-12-24 20:02:36",
  "holding": {
   "code": "159530",
   "date": "2026-12-24",
@@ -19,7 +19,7 @@
   "leadDays": 3,
   "runup10": 11.25,
   "run10Blocked": false,
-  "allPass": false,
+  "allPass": true,
   "checks": [
    {
     "k": "评分≥75",
@@ -59,8 +59,8 @@
    },
    {
     "k": "溢价≤5%",
-    "pass": false,
-    "cur": "+6.32%",
+    "pass": true,
+    "cur": "+0.25%",
     "thr": "5%"
    }
   ],
