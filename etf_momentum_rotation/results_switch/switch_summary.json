@@ -1,9 +1,9 @@
 {
   "mode": "T_close_switch",
   "name": "基准+T日收盘+信号换仓（前视理想）",
-  "lastDate": "2026-12-24",
+  "lastDate": "2026-12-25",
   "buys": 110,
-  "switchExits": 83,
-  "cumulative": 218.03,
+  "switchExits": 84,
+  "cumulative": 209.77,
   "note": "买入价=信号日T收盘(含前视、不可实盘); 买入日期也记信号日T; 每日候选≠持仓即同日收盘卖出+同价换入(原7条平仓优先); 无新信号且未触发平仓则继续持有"
 }

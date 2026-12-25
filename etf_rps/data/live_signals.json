@@ -1,70 +1,70 @@
 {
- "date": "2026-12-24",
- "generatedAt": "2026-12-24 23:56:22",
+ "date": "2026-12-25",
+ "generatedAt": "2026-12-25 12:14:55",
  "holding": {
   "code": "159530",
-  "date": "2026-12-24",
-  "equity": 5015973.94,
+  "date": "2026-12-25",
+  "equity": 4885643.15,
   "buyPx": 1.3277,
   "buyDate": "2026-12-21",
   "state": "HOLD_RISK_ETF"
  },
  "buy": {
-  "code": "159530",
-  "name": "机器人ETF易方达",
-  "score": 97.72,
+  "code": "513290",
+  "name": "513290",
+  "score": 97.86,
   "rank": 1,
-  "m1": 26.69,
-  "sameAsHold": true,
-  "leadDays": 3,
-  "runup10": 11.25,
+  "m1": 7.74,
+  "sameAsHold": false,
+  "leadDays": 1,
+  "runup10": 7.74,
   "run10Blocked": false,
-  "allPass": true,
+  "allPass": false,
   "checks": [
    {
     "k": "评分≥75",
     "pass": true,
-    "cur": "97.7",
+    "cur": "97.9",
     "thr": "75"
    },
    {
     "k": "20日涨幅>0",
     "pass": true,
-    "cur": "+26.7%",
+    "cur": "+7.7%",
     "thr": "通过"
    },
    {
     "k": "价格>MA20",
     "pass": true,
-    "cur": "1.4240>1.3118",
+    "cur": "2.0610>1.9864",
     "thr": "通过"
    },
    {
     "k": "MA20>MA60",
     "pass": true,
-    "cur": "1.3118>1.2653",
+    "cur": "1.9864>1.8801",
     "thr": "通过"
    },
    {
     "k": "价格>20日前MA20",
     "pass": true,
-    "cur": "1.4240>1.2604",
+    "cur": "2.0610>1.9360",
     "thr": "通过"
    },
    {
     "k": "MA20>20日前MA60",
     "pass": true,
-    "cur": "1.3118>1.2598",
+    "cur": "1.9864>1.8582",
     "thr": "通过"
    },
    {
     "k": "溢价≤5%",
-    "pass": true,
-    "cur": "+0.25%",
+    "pass": false,
+    "cur": "+13.45%",
     "thr": "5%"
    }
   ],
-  "verdict": "无新买入信号 · 截面第一=当前持仓，继续持有"
+  "verdict": "不买入 · 截面第一未过全部入场条件，继续持币"
  },
  "sells": [
   {
@@ -74,10 +74,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 7.88,
-   "cur": "1.4240",
-   "thr": "MA20=1.3118",
-   "distText": "还需跌 7.88% 破 MA20"
+   "distPct": 4.87,
+   "cur": "1.3870",
+   "thr": "MA20=1.3194",
+   "distText": "还需跌 4.87% 破 MA20"
   },
   {
    "id": "趋势2",
@@ -86,10 +86,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 3.55,
-   "cur": "1.3118",
-   "thr": "MA60=1.2653",
-   "distText": "MA20 高于 MA60 3.55%"
+   "distPct": 3.98,
+   "cur": "1.3194",
+   "thr": "MA60=1.2669",
+   "distText": "MA20 高于 MA60 3.98%"
   },
   {
    "id": "趋势3",
@@ -98,10 +98,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 26.69,
-   "cur": "+26.69%",
+   "distPct": 12.22,
+   "cur": "+12.22%",
    "thr": "0%",
-   "distText": "还需回落 26.69% 才转负"
+   "distText": "还需回落 12.22% 才转负"
   },
   {
    "id": "相对4",
@@ -111,9 +111,9 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "第1名",
+   "cur": "第2名",
    "thr": "前3名",
-   "distText": "当前第1名，需跌出前3"
+   "distText": "当前第2名，需跌出前3"
   },
   {
    "id": "相对5",
@@ -123,9 +123,9 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "97.7",
+   "cur": "97.6",
    "thr": "65",
-   "distText": "还需跌 32.7 分到 65"
+   "distText": "还需跌 32.6 分到 65"
   },
   {
    "id": "固定止损",
@@ -134,10 +134,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 15.25,
-   "cur": "+7.25%",
+   "distPct": 12.47,
+   "cur": "+4.47%",
    "thr": "-8%",
-   "distText": "还需跌 15.25% 到 -8%"
+   "distText": "还需跌 12.47% 到 -8%"
   },
   {
    "id": "守本6%",
@@ -147,7 +147,7 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "峰值+7.3%/回撤+0.0%",
+   "cur": "峰值+7.3%/回撤-2.6%",
    "thr": "浮盈<5% 且 回撤≥6%",
    "distText": "已进守利档(峰值≥5%)，本条不适用"
   },
@@ -158,10 +158,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 4.0,
-   "cur": "峰值+7.3%/回撤+0.0%",
+   "distPct": 1.4,
+   "cur": "峰值+7.3%/回撤-2.6%",
    "thr": "峰值≥5% 且 回撤≥4%",
-   "distText": "峰值已达标，回撤还需扩大 4.00% 到 -4%"
+   "distText": "峰值已达标，回撤还需扩大 1.40% 到 -4%"
   }
  ],
  "params": {
@@ -178,13 +178,13 @@
  },
  "position": {
   "name": "机器人ETF易方达",
-  "price": 1.424,
+  "price": 1.387,
   "buyPx": 1.3277,
-  "retPct": 7.25,
+  "retPct": 4.47,
   "peakGainPct": 7.25,
-  "curDdPct": 0.0,
-  "rank": 1,
-  "score": 97.72
+  "curDdPct": -2.6,
+  "rank": 2,
+  "score": 97.59
  },
  "anyTriggered": false
 }
