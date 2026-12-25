@@ -1,17 +1,17 @@
 {
  "date": "2026-12-25",
- "generatedAt": "2026-12-25 14:51:21",
+ "generatedAt": "2026-12-25 15:32:59",
  "holding": {
   "code": "515650",
   "name": "消费50ETF富国",
   "buy": "2026-11-05",
   "buyPx": 1.125,
-  "lastPx": 1.194,
+  "lastPx": 1.198,
   "peak": 1.215,
-  "retPct": 6.13,
-  "ddPct": 1.73,
+  "retPct": 6.49,
+  "ddPct": 1.4,
   "peakGainPct": 8.0,
-  "ma20": 1.186,
+  "ma20": 1.1862,
   "t0": false,
   "canSell": true
  },
@@ -20,13 +20,13 @@
   "name": "机器人ETF易方达",
   "rank": 1,
   "r20": 100.0,
-  "r60": 92.0,
+  "r60": 90.2,
   "streak5": 9,
   "score": 1350.0,
-  "premium": 0.13,
+  "premium": 0.17,
   "premiumSrc": "IOPV",
   "leadDays": 7,
-  "runup10": 7.94,
+  "runup10": 7.32,
   "run10Blocked": false,
   "run10Limit": 15.0,
   "allPass": true,
@@ -43,7 +43,7 @@
    {
     "k": "RPS60 > 80",
     "pass": true,
-    "cur": "92.0",
+    "cur": "90.2",
     "thr": ">80"
    },
    {
@@ -61,13 +61,13 @@
    {
     "k": "溢价 ≤ 5%（IOPV）",
     "pass": true,
-    "cur": "+0.13%",
+    "cur": "+0.17%",
     "thr": "≤5%"
    },
    {
     "k": "前10日涨幅 ≤ 15%(防追高)",
     "pass": true,
-    "cur": "+7.94%",
+    "cur": "+7.32%",
     "thr": "≤15%"
    },
    {
@@ -87,10 +87,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 14.13,
-   "cur": "收益 +6.13%",
+   "distPct": 14.49,
+   "cur": "收益 +6.49%",
    "thr": "≤ -8%",
-   "distText": "还需跌 14.13% 到 -8%"
+   "distText": "还需跌 14.49% 到 -8%"
   },
   {
    "id": "守本6%",
@@ -99,8 +99,8 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 4.27,
-   "cur": "浮盈 +8.0% / 回撤 1.73%",
+   "distPct": 4.6,
+   "cur": "浮盈 +8.0% / 回撤 1.40%",
    "thr": "浮盈<5% 且 回撤≥6%",
    "distText": "已进守利档(浮盈≥5%)，本条不适用"
   },
@@ -111,10 +111,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 2.27,
-   "cur": "浮盈 +8.0% / 回撤 1.73%",
+   "distPct": 2.6,
+   "cur": "浮盈 +8.0% / 回撤 1.40%",
    "thr": "浮盈≥5% 且 回撤≥4%",
-   "distText": "还需回落 2.27% 到 -4%（峰值 1.215）"
+   "distText": "还需回落 2.60% 到 -4%（峰值 1.215）"
   },
   {
    "id": "跌破MA20",
@@ -123,10 +123,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 0.67,
-   "cur": "1.194",
-   "thr": "MA20=1.1860",
-   "distText": "还需跌 0.67% 破 MA20"
+   "distPct": 0.98,
+   "cur": "1.198",
+   "thr": "MA20=1.1862",
+   "distText": "还需跌 0.98% 破 MA20"
   }
  ],
  "anyTriggered": false,
