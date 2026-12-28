@@ -1,10 +1,10 @@
 {
  "date": "2026-12-28",
- "generatedAt": "2026-12-28 11:53:11",
+ "generatedAt": "2026-12-28 14:59:19",
  "holding": {
   "code": "159530",
   "date": "2026-12-28",
-  "equity": 4794059.36,
+  "equity": 4748267.46,
   "buyPx": 1.3277,
   "buyDate": "2026-12-21",
   "state": "HOLD_RISK_ETF"
@@ -12,55 +12,55 @@
  "buy": {
   "code": "513290",
   "name": "513290",
-  "score": 98.44,
+  "score": 97.77,
   "rank": 1,
-  "m1": 5.79,
+  "m1": 5.12,
   "sameAsHold": false,
   "leadDays": 1,
-  "runup10": 4.98,
+  "runup10": 4.31,
   "run10Blocked": false,
   "allPass": false,
   "checks": [
    {
     "k": "评分≥75",
     "pass": true,
-    "cur": "98.4",
+    "cur": "97.8",
     "thr": "75"
    },
    {
     "k": "20日涨幅>0",
     "pass": true,
-    "cur": "+5.8%",
+    "cur": "+5.1%",
     "thr": "通过"
    },
    {
     "k": "价格>MA20",
     "pass": true,
-    "cur": "2.0450>1.9913",
+    "cur": "2.0320>1.9907",
     "thr": "通过"
    },
    {
     "k": "MA20>MA60",
     "pass": true,
-    "cur": "1.9913>1.8842",
+    "cur": "1.9907>1.8840",
     "thr": "通过"
    },
    {
     "k": "价格>20日前MA20",
     "pass": true,
-    "cur": "2.0450>1.9517",
+    "cur": "2.0320>1.9517",
     "thr": "通过"
    },
    {
     "k": "MA20>20日前MA60",
     "pass": true,
-    "cur": "1.9913>1.8631",
+    "cur": "1.9907>1.8631",
     "thr": "通过"
    },
    {
     "k": "溢价≤5%",
     "pass": false,
-    "cur": "+12.34%",
+    "cur": "+11.62%",
     "thr": "5%"
    }
   ],
@@ -74,10 +74,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 3.03,
-   "cur": "1.3610",
-   "thr": "MA20=1.3197",
-   "distText": "还需跌 3.03% 破 MA20"
+   "distPct": 2.15,
+   "cur": "1.3480",
+   "thr": "MA20=1.3191",
+   "distText": "还需跌 2.15% 破 MA20"
   },
   {
    "id": "趋势2",
@@ -86,10 +86,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 3.9,
-   "cur": "1.3197",
-   "thr": "MA60=1.2683",
-   "distText": "MA20 高于 MA60 3.90%"
+   "distPct": 3.87,
+   "cur": "1.3191",
+   "thr": "MA60=1.2681",
+   "distText": "MA20 高于 MA60 3.87%"
   },
   {
    "id": "趋势3",
@@ -98,10 +98,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 1.19,
-   "cur": "+1.19%",
+   "distPct": 0.22,
+   "cur": "+0.22%",
    "thr": "0%",
-   "distText": "还需回落 1.19% 才转负"
+   "distText": "还需回落 0.22% 才转负"
   },
   {
    "id": "相对4",
@@ -111,7 +111,7 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "第4名",
+   "cur": "第8名",
    "thr": "前3名",
    "distText": "已跌出"
   },
@@ -123,9 +123,9 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "90.6",
+   "cur": "87.9",
    "thr": "65",
-   "distText": "还需跌 25.6 分到 65"
+   "distText": "还需跌 22.9 分到 65"
   },
   {
    "id": "固定止损",
@@ -134,10 +134,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 10.51,
-   "cur": "+2.51%",
+   "distPct": 9.53,
+   "cur": "+1.53%",
    "thr": "-8%",
-   "distText": "还需跌 10.51% 到 -8%"
+   "distText": "还需跌 9.53% 到 -8%"
   },
   {
    "id": "守本6%",
@@ -147,7 +147,7 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "峰值+7.3%/回撤-4.4%",
+   "cur": "峰值+7.3%/回撤-5.3%",
    "thr": "浮盈<5% 且 回撤≥6%",
    "distText": "已进守利档(峰值≥5%)，本条不适用"
   },
@@ -159,7 +159,7 @@
    "need": 2,
    "triggered": true,
    "distPct": 0.0,
-   "cur": "峰值+7.3%/回撤-4.4%",
+   "cur": "峰值+7.3%/回撤-5.3%",
    "thr": "峰值≥5% 且 回撤≥4%",
    "distText": "已触发（锁利）"
   }
@@ -178,13 +178,13 @@
  },
  "position": {
   "name": "机器人ETF易方达",
-  "price": 1.361,
+  "price": 1.348,
   "buyPx": 1.3277,
-  "retPct": 2.51,
+  "retPct": 1.53,
   "peakGainPct": 7.25,
-  "curDdPct": -4.42,
-  "rank": 4,
-  "score": 90.62
+  "curDdPct": -5.34,
+  "rank": 8,
+  "score": 87.95
  },
  "anyTriggered": true
 }
