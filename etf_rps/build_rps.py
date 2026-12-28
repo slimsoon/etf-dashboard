@@ -2058,6 +2058,7 @@ tr:hover td{background:#fafafa}
 <div class="panel" id="sec-sigarch"><h2>买入信号归档 <span style="font-size:11px;color:var(--muted);font-weight:400">近30个交易日 · 实盘口径（完整买入条件 + 溢价≤5%过滤 + 前10日涨幅拦截）· 按日期切换</span></h2><div class="tabs" id="sigArchDates"></div><div class="scroll"><table id="sigArchTable"></table></div><div class="note" id="sigArchNote"></div></div>
 </div>
 <div class="tabpane" id="pane-momentum"><div class="panel" id="sec-mom-live"><h2>卖出信号实时判定 <span style="font-size:11px;color:var(--muted);font-weight:400">仅预判 · 对当前持仓逐条判定 · 触发当日收盘成交 · 盘中未收盘会变动</span></h2>
+<div class="note" style="margin-top:0"><b>末日预警 ≠ 成交回报</b>：本卡按最新交易日收盘截面即时判定，末日触发即亮「已触发」；但「交易明细」由回测循环产出，末日无 T+1 数据、不生成信号，该笔卖出会在<b>下一交易日数据入库后回补</b>进明细（按触发日收盘价成交）。所以「判定卡已触发、明细当天还看不到卖出」是正常的一天时间差，不是漏记。</div>
 <div id="momLive"></div></div>
 
 <div class="panel" id="sec-mom-perf"><h2>回测绩效总览 <span style="font-size:11px;color:var(--muted);font-weight:400" id="momPerfMeta">第二阶段 · 固定参数基准</span></h2>
@@ -2072,7 +2073,7 @@ tr:hover td{background:#fafafa}
 <div id="momCurve"></div>
 </div>
 
-<div class="panel" id="sec-mom-trades"><h2>交易明细 <span style="font-size:11px;color:var(--muted);font-weight:400">买入T日收盘信号→T+1开盘成交 / 卖出触发当日收盘成交 · 轮次卡片（同RPS轮动）</span></h2>
+<div class="panel" id="sec-mom-trades"><h2>交易明细 <span style="font-size:11px;color:var(--muted);font-weight:400">买入T日收盘信号→T+1开盘成交 / 卖出触发当日收盘成交 · 轮次卡片（同RPS轮动）· 末日触发的卖出于次日数据入库后回补</span></h2>
 <div class="tabs" id="momTradeTabs"></div>
 <div class="scroll" style="max-height:520px;overflow:auto"><div id="momTrades"></div></div>
 <div class="note" id="momTradesNote"></div></div>
