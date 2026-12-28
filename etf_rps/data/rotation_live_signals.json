@@ -1,15 +1,15 @@
 {
  "date": "2026-12-28",
- "generatedAt": "2026-12-28 15:31:35",
+ "generatedAt": "2026-12-28 19:06:56",
  "holding": {
   "code": "515650",
   "name": "消费50ETF富国",
   "buy": "2026-11-05",
   "buyPx": 1.125,
-  "lastPx": 1.191,
+  "lastPx": 1.189,
   "peak": 1.215,
-  "retPct": 5.87,
-  "ddPct": 1.98,
+  "retPct": 5.69,
+  "ddPct": 2.14,
   "peakGainPct": 8.0,
   "ma20": 1.1885,
   "t0": false,
@@ -44,10 +44,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 13.87,
-   "cur": "收益 +5.87%",
+   "distPct": 13.69,
+   "cur": "收益 +5.69%",
    "thr": "≤ -8%",
-   "distText": "还需跌 13.87% 到 -8%"
+   "distText": "还需跌 13.69% 到 -8%"
   },
   {
    "id": "守本6%",
@@ -56,8 +56,8 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 4.02,
-   "cur": "浮盈 +8.0% / 回撤 1.98%",
+   "distPct": 3.86,
+   "cur": "浮盈 +8.0% / 回撤 2.14%",
    "thr": "浮盈<5% 且 回撤≥6%",
    "distText": "已进守利档(浮盈≥5%)，本条不适用"
   },
@@ -68,10 +68,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 2.02,
-   "cur": "浮盈 +8.0% / 回撤 1.98%",
+   "distPct": 1.86,
+   "cur": "浮盈 +8.0% / 回撤 2.14%",
    "thr": "浮盈≥5% 且 回撤≥4%",
-   "distText": "还需回落 2.02% 到 -4%（峰值 1.215）"
+   "distText": "还需回落 1.86% 到 -4%（峰值 1.215）"
   },
   {
    "id": "跌破MA20",
@@ -80,10 +80,10 @@
    "streak": 0,
    "need": 0,
    "triggered": false,
-   "distPct": 0.21,
-   "cur": "1.191",
+   "distPct": 0.05,
+   "cur": "1.189",
    "thr": "MA20=1.1885",
-   "distText": "还需跌 0.21% 破 MA20"
+   "distText": "还需跌 0.05% 破 MA20"
   }
  ],
  "anyTriggered": false,
