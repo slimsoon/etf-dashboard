@@ -1,6 +1,6 @@
 {
  "date": "2026-12-29",
- "generatedAt": "2026-12-29 12:22:48",
+ "generatedAt": "2026-12-29 14:18:30",
  "holding": {
   "code": "CASH",
   "date": "2026-12-29",
@@ -10,61 +10,61 @@
   "state": "CASH"
  },
  "buy": {
-  "code": "159530",
-  "name": "机器人ETF易方达",
-  "score": 96.07,
+  "code": "513290",
+  "name": "513290",
+  "score": 94.96,
   "rank": 1,
-  "m1": 5.33,
+  "m1": 4.51,
   "sameAsHold": false,
-  "leadDays": 1,
-  "runup10": 2.71,
+  "leadDays": 2,
+  "runup10": 4.4,
   "run10Blocked": false,
-  "allPass": true,
+  "allPass": false,
   "checks": [
    {
     "k": "评分≥75",
     "pass": true,
-    "cur": "96.1",
+    "cur": "95.0",
     "thr": "75"
    },
    {
     "k": "20日涨幅>0",
     "pass": true,
-    "cur": "+5.3%",
+    "cur": "+4.5%",
     "thr": "通过"
    },
    {
     "k": "价格>MA20",
     "pass": true,
-    "cur": "1.3630>1.3225",
+    "cur": "2.0170>1.9950",
     "thr": "通过"
    },
    {
     "k": "MA20>MA60",
     "pass": true,
-    "cur": "1.3225>1.2696",
+    "cur": "1.9950>1.8870",
     "thr": "通过"
    },
    {
     "k": "价格>20日前MA20",
     "pass": true,
-    "cur": "1.3630>1.2873",
+    "cur": "2.0170>1.9614",
     "thr": "通过"
    },
    {
     "k": "MA20>20日前MA60",
     "pass": true,
-    "cur": "1.3225>1.2629",
+    "cur": "1.9950>1.8671",
     "thr": "通过"
    },
    {
     "k": "溢价≤5%",
-    "pass": true,
-    "cur": "+1.19%",
+    "pass": false,
+    "cur": "+10.86%",
     "thr": "5%"
    }
   ],
-  "verdict": "待买入 · 截面第一满足全部入场条件（T+1开盘执行）"
+  "verdict": "不买入 · 截面第一未过全部入场条件，继续持币"
  },
  "sells": [],
  "params": {
