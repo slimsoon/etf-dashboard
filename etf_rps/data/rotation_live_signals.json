@@ -1,91 +1,72 @@
 {
  "date": "2026-12-28",
- "generatedAt": "2026-12-29 03:26:16",
- "holding": {
-  "code": "515650",
-  "name": "消费50ETF富国",
-  "buy": "2026-11-05",
-  "buyPx": 1.125,
-  "lastPx": 1.189,
-  "peak": 1.215,
-  "retPct": 5.69,
-  "ddPct": 2.14,
-  "peakGainPct": 8.0,
-  "ma20": 1.1885,
-  "t0": false,
-  "canSell": true
- },
+ "generatedAt": "2026-12-29 12:22:22",
+ "holding": null,
  "buy": {
-  "code": null,
-  "name": "",
-  "rank": null,
-  "r20": 0,
-  "r60": 0,
-  "streak5": 0,
-  "score": 0,
+  "code": "512690",
+  "name": "酒ETF鹏华",
+  "rank": 1,
+  "r20": 99.1,
+  "r60": 100.0,
+  "streak5": 3,
+  "score": 445.9,
   "premium": null,
   "premiumSrc": "净值",
   "leadDays": 0,
-  "runup10": null,
+  "runup10": -3.51,
   "run10Blocked": false,
   "run10Limit": 15.0,
   "allPass": false,
-  "isPending": false,
-  "isHolding": true,
-  "verdict": "无合格买入候选",
-  "checks": [],
+  "isPending": true,
+  "isHolding": false,
+  "verdict": "待买入 · 下一交易日开盘执行（T+1）",
+  "checks": [
+   {
+    "k": "RPS20 > 95",
+    "pass": true,
+    "cur": "99.1",
+    "thr": ">95"
+   },
+   {
+    "k": "RPS60 > 80",
+    "pass": true,
+    "cur": "100.0",
+    "thr": ">80"
+   },
+   {
+    "k": "连续3日进RPS20前5",
+    "pass": true,
+    "cur": "3天",
+    "thr": "≥3天"
+   },
+   {
+    "k": "趋势分最高 / 溢价顺延",
+    "pass": false,
+    "cur": "第1名 · 分445.9",
+    "thr": "第1名"
+   },
+   {
+    "k": "溢价 ≤ 5%（净值）",
+    "pass": true,
+    "cur": "净值缺失",
+    "thr": "≤5%"
+   },
+   {
+    "k": "前10日涨幅 ≤ 15%(防追高)",
+    "pass": true,
+    "cur": "-3.51%",
+    "thr": "≤15%"
+   },
+   {
+    "k": "执行时点",
+    "pass": true,
+    "cur": "T+1开盘",
+    "thr": "T日确认→T+1开盘"
+   }
+  ],
   "filtered": []
  },
- "sells": [
-  {
-   "id": "固定止损-8%",
-   "name": "固定止损 ≤ -8%",
-   "switched": true,
-   "streak": 0,
-   "need": 0,
-   "triggered": false,
-   "distPct": 13.69,
-   "cur": "收益 +5.69%",
-   "thr": "≤ -8%",
-   "distText": "还需跌 13.69% 到 -8%"
-  },
-  {
-   "id": "守本6%",
-   "name": "浮盈<5%：收盘peak回撤 ≥ 6%",
-   "switched": true,
-   "streak": 0,
-   "need": 0,
-   "triggered": false,
-   "distPct": 3.86,
-   "cur": "浮盈 +8.0% / 回撤 2.14%",
-   "thr": "浮盈<5% 且 回撤≥6%",
-   "distText": "已进守利档(浮盈≥5%)，本条不适用"
-  },
-  {
-   "id": "锁利4%",
-   "name": "浮盈≥5%：收盘peak回撤 ≥ 4%",
-   "switched": true,
-   "streak": 0,
-   "need": 0,
-   "triggered": false,
-   "distPct": 1.86,
-   "cur": "浮盈 +8.0% / 回撤 2.14%",
-   "thr": "浮盈≥5% 且 回撤≥4%",
-   "distText": "还需回落 1.86% 到 -4%（峰值 1.215）"
-  },
-  {
-   "id": "跌破MA20",
-   "name": "收盘价 < MA20",
-   "switched": true,
-   "streak": 0,
-   "need": 0,
-   "triggered": false,
-   "distPct": 0.05,
-   "cur": "1.189",
-   "thr": "MA20=1.1885",
-   "distText": "还需跌 0.05% 破 MA20"
-  }
- ],
+ "sells": [],
  "anyTriggered": false,
  "params": {
   "r20Min": 95,
