@@ -102,15 +102,22 @@ def _lead_days_and_runup(snaps, codes, top5, trend, target):
 
 
 def main():
-    # 2026-12-15 统一数据源: 改用看板同源截面(kline_cache+113池)+统一趋势分,
+    # 2026-12-15 统一数据源: 改用看板同源截面(113池)+统一趋势分,
     # 与历史日报归档/实时区 rankings 单一数据源, 杜绝两套池子算分歧。
-    # engine_v2 的 load_snapshots()(rps_history.json 旧池)不再用于实时判定。
-    snaps = US.build_snapshots()
+    # 2026-12-29 修复: 截面源与 engine_v2 回放缓存统一改用 LONG_CACHE(kline_long.json)。
+    #   盘中 kline_cache 仅部分标的先更新(12-29 只有40/113), 日期轴会滞后1天,
+    #   导致 date 标签=12-28 而 replay_cache.pending 已是12-29 截面, 首尾不一致。
+    #   kline_long 与 replay 同源, 保证判定卡日期/价格/买卖结论同一截面。
     rp_path = EV.REPLAY_CACHE
     rp = json.load(open(rp_path, encoding='utf-8')) if os.path.exists(rp_path) else {}
+    _klong = json.load(open(EV.LONG_CACHE, encoding='utf-8')) if os.path.exists(EV.LONG_CACHE) else None
+    snaps = US.build_snapshots(klines=_klong) if _klong else US.build_snapshots()
     names = _names()
     last = snaps[-1] if snaps else None
-    date = last['date'] if last else rp.get('lastDate', '')
+    date = last['date'] if last else ''
+    rp_date = rp.get('lastDate') or (rp.get('pending') or {}).get('signalDate') or ''
+    if rp_date and rp_date > date:
+        date = rp_date  # 兜底: 标签不得落后于回放截面
     if not last:
         print('[rotation_live] 无 RPS 截面，跳过')
         return
