@@ -81,8 +81,11 @@ def fetch_tencent(code, limit=300):
     out = []
     for r in kl:
         try:
+            # 腾讯日K r[5] 单位是「手」, 新浪日K volume 单位是「股」;
+            # merge_klines 以新浪为主序列, 腾讯只补最新日, 必须 ×100 统一为股,
+            # 否则当日 v/前20日均量 会缩小 100 倍, 触发动量执行引擎「成交量严重不足」误杀。
             out.append({'d': r[0], 'o': float(r[1]), 'c': float(r[2]),
-                        'h': float(r[3]), 'l': float(r[4]), 'v': float(r[5])})
+                        'h': float(r[3]), 'l': float(r[4]), 'v': float(r[5]) * 100})
         except (ValueError, IndexError):
             pass
     return out
