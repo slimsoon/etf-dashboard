@@ -1,6 +1,6 @@
 {
  "date": "2026-12-30",
- "generatedAt": "2026-12-30 11:52:42",
+ "generatedAt": "2026-12-30 12:57:14",
  "holding": {
   "code": "515650",
   "name": "消费50ETF富国",
@@ -20,13 +20,13 @@
   "name": "酒ETF鹏华",
   "rank": 1,
   "r20": 100.0,
-  "r60": 100.0,
+  "r60": 99.1,
   "streak5": 4,
   "score": 600.0,
   "premium": -0.04,
   "premiumSrc": "IOPV",
   "leadDays": 2,
-  "runup10": 2.35,
+  "runup10": 1.92,
   "run10Blocked": false,
   "run10Limit": 15.0,
   "allPass": true,
@@ -43,7 +43,7 @@
    {
     "k": "RPS60 > 80",
     "pass": true,
-    "cur": "100.0",
+    "cur": "99.1",
     "thr": ">80"
    },
    {
@@ -67,7 +67,7 @@
    {
     "k": "前10日涨幅 ≤ 15%(防追高)",
     "pass": true,
-    "cur": "+2.35%",
+    "cur": "+1.92%",
     "thr": "≤15%"
    },
    {
