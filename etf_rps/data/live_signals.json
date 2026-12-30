@@ -1,10 +1,10 @@
 {
  "date": "2026-12-30",
- "generatedAt": "2026-12-30 12:57:33",
+ "generatedAt": "2026-12-30 14:52:28",
  "holding": {
   "code": "159530",
   "date": "2026-12-30",
-  "equity": 4579119.71,
+  "equity": 4589686.91,
   "buyPx": 1.3467,
   "buyDate": "2026-12-30",
   "state": "HOLD_RISK_ETF"
@@ -12,7 +12,7 @@
  "buy": {
   "code": "512690",
   "name": "酒ETF鹏华",
-  "score": 97.05,
+  "score": 95.76,
   "rank": 1,
   "m1": 6.46,
   "sameAsHold": false,
@@ -24,7 +24,7 @@
    {
     "k": "评分≥75",
     "pass": true,
-    "cur": "97.1",
+    "cur": "95.8",
     "thr": "75"
    },
    {
@@ -75,8 +75,8 @@
    "need": 2,
    "triggered": false,
    "distPct": 0.0,
-   "cur": "1.3000",
-   "thr": "MA20=1.3217",
+   "cur": "1.3030",
+   "thr": "MA20=1.3218",
    "distText": "已跌破"
   },
   {
@@ -87,7 +87,7 @@
    "need": 2,
    "triggered": false,
    "distPct": 3.91,
-   "cur": "1.3217",
+   "cur": "1.3218",
    "thr": "MA60=1.2701",
    "distText": "MA20 高于 MA60 3.91%"
   },
@@ -99,7 +99,7 @@
    "need": 2,
    "triggered": false,
    "distPct": 0.0,
-   "cur": "-0.76%",
+   "cur": "-0.53%",
    "thr": "0%",
    "distText": "已转负"
   },
@@ -123,9 +123,9 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "74.0",
+   "cur": "73.7",
    "thr": "65",
-   "distText": "还需跌 9.0 分到 65"
+   "distText": "还需跌 8.7 分到 65"
   },
   {
    "id": "固定止损",
@@ -134,10 +134,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 4.53,
-   "cur": "-3.47%",
+   "distPct": 4.76,
+   "cur": "-3.24%",
    "thr": "-8%",
-   "distText": "还需跌 4.53% 到 -8%"
+   "distText": "还需跌 4.76% 到 -8%"
   },
   {
    "id": "守本6%",
@@ -146,10 +146,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 2.53,
-   "cur": "峰值+0.0%/回撤-3.5%",
+   "distPct": 2.76,
+   "cur": "峰值+0.0%/回撤-3.2%",
    "thr": "浮盈<5% 且 回撤≥6%",
-   "distText": "还需回落 2.53% 到 -6%"
+   "distText": "还需回落 2.76% 到 -6%"
   },
   {
    "id": "锁利4%",
@@ -159,7 +159,7 @@
    "need": 2,
    "triggered": false,
    "distPct": 5.0,
-   "cur": "峰值+0.0%/回撤-3.5%",
+   "cur": "峰值+0.0%/回撤-3.2%",
    "thr": "峰值≥5% 且 回撤≥4%",
    "distText": "峰值未达5%，还差5.0%"
   }
@@ -178,13 +178,13 @@
  },
  "position": {
   "name": "机器人ETF易方达",
-  "price": 1.3,
+  "price": 1.303,
   "buyPx": 1.3467,
-  "retPct": -3.47,
+  "retPct": -3.24,
   "peakGainPct": 0.0,
-  "curDdPct": -3.47,
+  "curDdPct": -3.24,
   "rank": 25,
-  "score": 73.97
+  "score": 73.71
  },
  "anyTriggered": false
 }
