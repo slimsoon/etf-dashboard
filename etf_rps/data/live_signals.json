@@ -1,66 +1,66 @@
 {
- "date": "2026-12-29",
- "generatedAt": "2026-12-30 00:48:03",
+ "date": "2026-12-30",
+ "generatedAt": "2026-12-30 11:53:03",
  "holding": {
   "code": "CASH",
-  "date": "2026-12-29",
+  "date": "2026-12-30",
   "equity": 4744706.85,
   "buyPx": null,
   "buyDate": null,
   "state": "CASH"
  },
  "buy": {
-  "code": "159530",
-  "name": "机器人ETF易方达",
-  "score": 96.07,
+  "code": "512690",
+  "name": "酒ETF鹏华",
+  "score": 97.41,
   "rank": 1,
-  "m1": 4.87,
+  "m1": 6.9,
   "sameAsHold": false,
   "leadDays": 1,
-  "runup10": 2.26,
+  "runup10": 2.35,
   "run10Blocked": false,
   "allPass": true,
   "checks": [
    {
     "k": "评分≥75",
     "pass": true,
-    "cur": "96.1",
+    "cur": "97.4",
     "thr": "75"
    },
    {
     "k": "20日涨幅>0",
     "pass": true,
-    "cur": "+4.9%",
+    "cur": "+6.9%",
     "thr": "通过"
    },
    {
     "k": "价格>MA20",
     "pass": true,
-    "cur": "1.3570>1.3222",
+    "cur": "0.4800>0.4717",
     "thr": "通过"
    },
    {
     "k": "MA20>MA60",
     "pass": true,
-    "cur": "1.3222>1.2695",
+    "cur": "0.4717>0.4441",
     "thr": "通过"
    },
    {
     "k": "价格>20日前MA20",
     "pass": true,
-    "cur": "1.3570>1.2873",
+    "cur": "0.4800>0.4633",
     "thr": "通过"
    },
    {
     "k": "MA20>20日前MA60",
     "pass": true,
-    "cur": "1.3222>1.2629",
+    "cur": "0.4717>0.4390",
     "thr": "通过"
    },
    {
     "k": "溢价≤5%",
     "pass": true,
-    "cur": "+0.06%",
+    "cur": "+1.91%",
     "thr": "5%"
    }
   ],
