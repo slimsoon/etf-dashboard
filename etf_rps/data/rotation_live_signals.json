@@ -1,6 +1,6 @@
 {
  "date": "2026-12-30",
- "generatedAt": "2026-12-30 14:52:03",
+ "generatedAt": "2026-12-30 15:32:54",
  "holding": {
   "code": "515650",
   "name": "消费50ETF富国",
@@ -19,14 +19,14 @@
   "code": "512690",
   "name": "酒ETF鹏华",
   "rank": 1,
-  "r20": 99.1,
+  "r20": 100.0,
   "r60": 99.1,
   "streak5": 4,
-  "score": 594.6,
-  "premium": 0.1,
+  "score": 600.0,
+  "premium": 0.13,
   "premiumSrc": "IOPV",
   "leadDays": 2,
-  "runup10": 1.92,
+  "runup10": 2.13,
   "run10Blocked": false,
   "run10Limit": 15.0,
   "allPass": true,
@@ -37,7 +37,7 @@
    {
     "k": "RPS20 > 95",
     "pass": true,
-    "cur": "99.1",
+    "cur": "100.0",
     "thr": ">95"
    },
    {
@@ -55,19 +55,19 @@
    {
     "k": "趋势分最高 / 溢价顺延",
     "pass": true,
-    "cur": "第1名 · 分594.6",
+    "cur": "第1名 · 分600.0",
     "thr": "第1名"
    },
    {
     "k": "溢价 ≤ 5%（IOPV）",
     "pass": true,
-    "cur": "+0.10%",
+    "cur": "+0.13%",
     "thr": "≤5%"
    },
    {
     "k": "前10日涨幅 ≤ 15%(防追高)",
     "pass": true,
-    "cur": "+1.92%",
+    "cur": "+2.13%",
     "thr": "≤15%"
    },
    {
@@ -77,7 +77,14 @@
     "thr": "T日确认→T+1开盘"
    }
   ],
-  "filtered": []
+  "filtered": [
+   {
+    "code": "513290",
+    "name": "513290",
+    "premium": 12.01,
+    "src": "IOPV"
+   }
+  ]
  },
  "sells": [
   {
