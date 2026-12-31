@@ -3264,30 +3264,37 @@ renderMomLive();
         momHoldCard(HG,'高开+拦截版（现役）','var(--gold)')+
       `</div>`;
   }
-  // ② 截面第一 vs 当前持仓：同标的=继续持有无新信号；不同标的=待买信号
+  // ② 截面第一 vs 当前持仓：动量引擎「持有只查平仓、空仓才查开仓」(signal_engine.py:3, backtest_engine.py:50-59)。
+  //    只有「持仓已触发卖出」或「当前空仓」，且截面第一通过全部入场闸门(含溢价≤5%)时，才存在待买入信号。
+  const ML=(M.liveSignals&&M.liveSignals.buy)||{};
+  const LS=M.liveSignals||null;
+  const sellTrig=!!(LS&&LS.sells&&LS.sells.some(s=>s.triggered));
+  const holdingCash=!HG||HG.code==='CASH';
   if(CAND.length){
     const first=CAND[0];
     const sameAsHold = HG && HG.code===first.code;  // 现役=高开+拦截版，持仓一致性按其判定
-    // 【2026-12-14 精简】截面第一=当前持仓时不再单独显示"无新信号"块——上方已有"当前持仓"卡，内容重复。
-    // 无新买入信号由上方持仓卡 + "暂无卖出触发"已充分表达；仅在截面第一≠持仓时才显示"待买入"。
-    if(!sameAsHold){
+    if(!sameAsHold && (holdingCash || sellTrig) && ML.code===first.code && ML.allPass){
       statusHtml+=`<div class="bsig-top" style="margin-top:14px"><span class="bsig-badge">待买入</span>`+
         `<b style="font-size:17px">${first.name} <span class="code">${first.code}</span></b>`+
         `<span style="font-size:12px;color:var(--muted)">${lastDate} 收盘截面第一 · T+1 开盘执行</span></div>`+
-        `<div class="sig-note">触发条件：评分≥75 且 5 项绝对动量全部通过，按评分降序取首个合格标的；T日收盘出信号，T+1开盘成交。</div>`+
+        `<div class="sig-note">触发条件：${sellTrig?'当前持仓已触发卖出条件':'当前空仓'}，且截面第一评分≥75、5 项绝对动量与溢价闸门全部通过；T日收盘出信号，T+1开盘成交。</div>`+
         `<div class="bsig-grid">`+
           `<div class="bsig-kv"><div class="k">评分</div><div class="v up">${fmt(first.score)}</div></div>`+
           `<div class="bsig-kv"><div class="k">20日涨幅</div><div class="v ${cls(first.m1)}">${first.m1>0?'+':''}${fmt(first.m1)}%</div></div>`+
           `<div class="bsig-kv"><div class="k">截面排名</div><div class="v">第 1 名</div></div>`+
           `<div class="bsig-kv"><div class="k">执行时点</div><div class="v" style="font-size:14px">T+1 开盘</div></div>`+
         `</div>`+
-        `<div class="note" style="margin-top:10px">截面第一与当前持仓不同，下一交易日开盘切入；若评分&lt;75 或绝对动量未全过则继续持币。</div>`;
+        `<div class="note" style="margin-top:10px">${sellTrig?'持仓卖出落账后':'空仓状态下'}下一交易日开盘切入；高开&gt;1% 或开盘前闸门变化则放弃。</div>`;
+    } else if(!sameAsHold && !holdingCash && !sellTrig){
+      statusHtml+=`<div class="note" style="margin-top:10px;font-size:11px">截面第一 ${first.name} <span class="code">${first.code}</span> 与持仓不同，但当前持仓未触发任何卖出条件；按规则「持有只查平仓」，不换仓，仅作观察。</div>`;
+    } else if(!sameAsHold && (holdingCash || sellTrig) && ML.code===first.code && !ML.allPass){
+      const fails=(ML.checks||[]).filter(c=>!c.pass).map(c=>c.k+'（'+c.cur+'）').join('、');
+      statusHtml+=`<div class="note" style="margin-top:10px;font-size:11px">截面第一 ${first.name} <span class="code">${first.code}</span> 未过全部入场闸门${fails?'：'+fails:''}，不生成买单。</div>`;
     }
   }
   // ③ 明日候选（绝对动量通过 Top4 · 2026-12-14 由 Top5 精简为前4）
   if(CAND.length){
     // 霸榜标记：只标在榜首(#1)，与实时买一同口径；数据来自只读信号JSON，code一致才标，避免张冠李戴
-    const ML=(M.liveSignals&&M.liveSignals.buy)||{};
     statusHtml+=`<div class="bsig-top" style="margin-top:14px"><span class="bsig-badge safe">明日候选</span>`+
       `<b style="font-size:14px">绝对动量通过 · Top4</b><span style="font-size:11px;color:var(--muted);font-weight:400"> · 榜首带霸榜天数与前10日涨幅</span></div>`+
       `<div class="bsig-grid">`+
