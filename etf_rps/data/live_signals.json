@@ -1,10 +1,10 @@
 {
  "date": "2026-12-31",
- "generatedAt": "2026-12-31 12:09:07",
+ "generatedAt": "2026-12-31 15:02:04",
  "holding": {
   "code": "512690",
   "date": "2026-12-31",
-  "equity": 4731210.58,
+  "equity": 4770968.66,
   "buyPx": 0.4772,
   "buyDate": "2026-12-31",
   "state": "HOLD_RISK_ETF"
@@ -12,59 +12,59 @@
  "buy": {
   "code": "159851",
   "name": "金融科技ETF华宝",
-  "score": 93.58,
+  "score": 94.5,
   "rank": 1,
-  "m1": 4.11,
+  "m1": 5.14,
   "sameAsHold": false,
   "leadDays": 1,
-  "runup10": 7.61,
+  "runup10": 8.67,
   "run10Blocked": false,
-  "allPass": true,
+  "allPass": false,
   "checks": [
    {
     "k": "评分≥75",
     "pass": true,
-    "cur": "93.6",
+    "cur": "94.5",
     "thr": "75"
    },
    {
     "k": "20日涨幅>0",
     "pass": true,
-    "cur": "+4.1%",
+    "cur": "+5.1%",
     "thr": "通过"
    },
    {
     "k": "价格>MA20",
     "pass": true,
-    "cur": "0.6080>0.5779",
+    "cur": "0.6140>0.5782",
     "thr": "通过"
    },
    {
     "k": "MA20>MA60",
     "pass": true,
-    "cur": "0.5779>0.5643",
+    "cur": "0.5782>0.5644",
     "thr": "通过"
    },
    {
     "k": "价格>20日前MA20",
     "pass": true,
-    "cur": "0.6080>0.5712",
+    "cur": "0.6140>0.5712",
     "thr": "通过"
    },
    {
     "k": "MA20>20日前MA60",
     "pass": true,
-    "cur": "0.5779>0.5637",
+    "cur": "0.5782>0.5637",
     "thr": "通过"
    },
    {
     "k": "溢价≤5%",
-    "pass": true,
-    "cur": "+4.59%",
+    "pass": false,
+    "cur": "+5.63%",
     "thr": "5%"
    }
   ],
-  "verdict": "待买入 · 截面第一满足全部入场条件（T+1开盘执行）"
+  "verdict": "不买入 · 截面第一未过全部入场条件，继续持币"
  },
  "sells": [
   {
@@ -74,10 +74,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 0.63,
-   "cur": "0.4760",
-   "thr": "MA20=0.4730",
-   "distText": "还需跌 0.63% 破 MA20"
+   "distPct": 1.42,
+   "cur": "0.4800",
+   "thr": "MA20=0.4732",
+   "distText": "还需跌 1.42% 破 MA20"
   },
   {
    "id": "趋势2",
@@ -86,10 +86,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 5.91,
-   "cur": "0.4730",
+   "distPct": 5.93,
+   "cur": "0.4732",
    "thr": "MA60=0.4451",
-   "distText": "MA20 高于 MA60 5.91%"
+   "distText": "MA20 高于 MA60 5.93%"
   },
   {
    "id": "趋势3",
@@ -98,10 +98,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 6.25,
-   "cur": "+6.25%",
+   "distPct": 7.14,
+   "cur": "+7.14%",
    "thr": "0%",
-   "distText": "还需回落 6.25% 才转负"
+   "distText": "还需回落 7.14% 才转负"
   },
   {
    "id": "相对4",
@@ -111,9 +111,9 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "第3名",
+   "cur": "第2名",
    "thr": "前3名",
-   "distText": "当前第3名，需跌出前3"
+   "distText": "当前第2名，需跌出前3"
   },
   {
    "id": "相对5",
@@ -123,9 +123,9 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "92.2",
+   "cur": "93.3",
    "thr": "65",
-   "distText": "还需跌 27.2 分到 65"
+   "distText": "还需跌 28.3 分到 65"
   },
   {
    "id": "固定止损",
@@ -134,10 +134,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 7.75,
-   "cur": "-0.25%",
+   "distPct": 8.59,
+   "cur": "+0.59%",
    "thr": "-8%",
-   "distText": "还需跌 7.75% 到 -8%"
+   "distText": "还需跌 8.59% 到 -8%"
   },
   {
    "id": "守本6%",
@@ -146,10 +146,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 5.75,
-   "cur": "峰值+0.0%/回撤-0.3%",
+   "distPct": 6.0,
+   "cur": "峰值+0.6%/回撤+0.0%",
    "thr": "浮盈<5% 且 回撤≥6%",
-   "distText": "还需回落 5.75% 到 -6%"
+   "distText": "还需回落 6.00% 到 -6%"
   },
   {
    "id": "锁利4%",
@@ -158,10 +158,10 @@
    "streak": 0,
    "need": 2,
    "triggered": false,
-   "distPct": 5.0,
-   "cur": "峰值+0.0%/回撤-0.3%",
+   "distPct": 4.41,
+   "cur": "峰值+0.6%/回撤+0.0%",
    "thr": "峰值≥5% 且 回撤≥4%",
-   "distText": "峰值未达5%，还差5.0%"
+   "distText": "峰值未达5%，还差4.4%"
   }
  ],
  "params": {
@@ -178,13 +178,13 @@
  },
  "position": {
   "name": "酒ETF鹏华",
-  "price": 0.476,
+  "price": 0.48,
   "buyPx": 0.4772,
-  "retPct": -0.25,
-  "peakGainPct": 0.0,
-  "curDdPct": -0.25,
-  "rank": 3,
-  "score": 92.25
+  "retPct": 0.59,
+  "peakGainPct": 0.59,
+  "curDdPct": 0.0,
+  "rank": 2,
+  "score": 93.3
  },
  "anyTriggered": false
 }
