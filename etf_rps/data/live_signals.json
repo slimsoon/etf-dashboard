@@ -1,6 +1,6 @@
 {
  "date": "2026-12-31",
- "generatedAt": "2026-12-31 10:30:49",
+ "generatedAt": "2026-12-31 11:52:04",
  "holding": {
   "code": "512690",
   "date": "2026-12-31",
@@ -10,57 +10,57 @@
   "state": "HOLD_RISK_ETF"
  },
  "buy": {
-  "code": "513070",
-  "name": "港股通消费ETF易方达",
-  "score": 94.17,
+  "code": "159851",
+  "name": "金融科技ETF华宝",
+  "score": 93.58,
   "rank": 1,
-  "m1": 5.09,
+  "m1": 4.11,
   "sameAsHold": false,
   "leadDays": 1,
-  "runup10": 2.53,
+  "runup10": 7.61,
   "run10Blocked": false,
   "allPass": true,
   "checks": [
    {
     "k": "评分≥75",
     "pass": true,
-    "cur": "94.2",
+    "cur": "93.6",
     "thr": "75"
    },
    {
     "k": "20日涨幅>0",
     "pass": true,
-    "cur": "+5.1%",
+    "cur": "+4.1%",
     "thr": "通过"
    },
    {
     "k": "价格>MA20",
     "pass": true,
-    "cur": "1.1350>1.1157",
+    "cur": "0.6080>0.5779",
     "thr": "通过"
    },
    {
     "k": "MA20>MA60",
     "pass": true,
-    "cur": "1.1157>1.0836",
+    "cur": "0.5779>0.5643",
     "thr": "通过"
    },
    {
     "k": "价格>20日前MA20",
     "pass": true,
-    "cur": "1.1350>1.1072",
+    "cur": "0.6080>0.5712",
     "thr": "通过"
    },
    {
     "k": "MA20>20日前MA60",
     "pass": true,
-    "cur": "1.1157>1.0752",
+    "cur": "0.5779>0.5637",
     "thr": "通过"
    },
    {
     "k": "溢价≤5%",
     "pass": true,
-    "cur": "-0.23%",
+    "cur": "+4.59%",
     "thr": "5%"
    }
   ],
@@ -111,9 +111,9 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "第2名",
+   "cur": "第3名",
    "thr": "前3名",
-   "distText": "当前第2名，需跌出前3"
+   "distText": "当前第3名，需跌出前3"
   },
   {
    "id": "相对5",
@@ -123,9 +123,9 @@
    "need": 2,
    "triggered": false,
    "distPct": null,
-   "cur": "93.9",
+   "cur": "92.2",
    "thr": "65",
-   "distText": "还需跌 28.9 分到 65"
+   "distText": "还需跌 27.2 分到 65"
   },
   {
    "id": "固定止损",
@@ -183,8 +183,8 @@
   "retPct": -0.25,
   "peakGainPct": 0.0,
   "curDdPct": -0.25,
-  "rank": 2,
-  "score": 93.9
+  "rank": 3,
+  "score": 92.25
  },
  "anyTriggered": false
 }
