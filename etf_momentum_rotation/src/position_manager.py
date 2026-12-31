@@ -63,7 +63,9 @@ class Position:
         n = self.cfg['state_machine']['cooldown_days']
         i = calendar.index(sell_date)
         resume_idx = i + n + 1
-        self.cooldown[code] = calendar[resume_idx] if resume_idx < len(calendar) else None
+        # 日历末端越界时写未来哨兵而非 None：None 会被 can_buy 视为无冷却，
+        # 导致盘中末日快照把尚在冷却期的标的误放行买回（如 12-30 的 159530）。
+        self.cooldown[code] = calendar[resume_idx] if resume_idx < len(calendar) else '9999-12-31'
 
     def can_buy(self, code, date):
         resume = self.cooldown.get(code)
