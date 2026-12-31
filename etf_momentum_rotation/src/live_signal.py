@@ -4,6 +4,8 @@
 
 复用现役 DataManager / IndicatorEngine / PremiumFilter，口径与回测 100% 一致。
 - 买入：末日截面第一 + 入场6条检查（评分≥75、5项绝对动量、溢价≤5%）
+  （2026-12-31 用户拍板: 实时判定层溢价闸门用实时 IOPV 现价/IOPV−1, 避免单位净值 T-1 滞后产生伪溢价;
+   回测引擎仍用单位净值, 无历史 IOPV 存档, 不动回测口径）
 - 卖出：趋势1-5连续2日 + 三段式风控(固定止损-8% / 浮盈<5%收盘peak回撤6%守本 / 浮盈≥5%收盘peak回撤4%锁利)
   （2026-12-20 用户拍板: 风控7替换为三段式, 风控6固定止损保留为兜底, 与 signal_engine b_stage 一致）
 输出 data/live_signals.json 供看板展示。只读，不写任何回测CSV。
@@ -28,6 +30,49 @@ MOM_RESULTS = os.path.join(ROOT, 'results')
 # 使持仓代码/建仓价/成本与看板"现役高开+拦截版"一致。截面排名仍读基准版(results)，两版排名本就相同。
 MOM_GAP_RESULTS = os.path.join(ROOT, 'results_gap1')
 OUT = os.path.join(RPS_DATA, 'live_signals.json')
+
+
+def _live_iopv_premium(codes):
+    """实时 IOPV 溢价 {code: 现价/IOPV-1(%)}（腾讯行情 qt.gtimg.cn, GBK）。
+    抓取失败或无 IOPV 字段的标的留空，调用方回退单位净值口径。仅判定层，不动回测。
+    """
+    if not codes:
+        return {}
+    syms = [('sh' if c[0] == '5' else 'sz') + c for c in codes]
+    out = {}
+    try:
+        import urllib.request
+        req = urllib.request.Request('https://qt.gtimg.cn/q=' + ','.join(syms),
+                                     headers={'User-Agent': 'Mozilla/5.0'})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            raw = r.read().decode('gbk', 'replace')
+    except Exception as e:
+        print('[live_signal] IOPV 抓取失败, 回退单位净值:', e)
+        return out
+    for line in raw.strip().split(';'):
+        if '=' not in line or '"' not in line:
+            continue
+        v = line.split('"', 2)
+        if len(v) < 2:
+            continue
+        f = v[1].split('~')
+        if len(f) < 79:
+            continue
+        code = f[2]
+        try:
+            prem = float(f[77])  # 字段77 = IOPV溢价率%(现价/IOPV-1)
+        except (ValueError, IndexError):
+            prem = None
+        if prem is None:
+            try:
+                px, iopv = float(f[3]), float(f[78])
+                prem = (px / iopv - 1) * 100 if iopv > 0 else None
+            except (ValueError, IndexError, ZeroDivisionError):
+                prem = None
+        if prem is not None:
+            out[code] = prem
+    print('[live_signal] IOPV 溢价有效 %d/%d 只' % (len(out), len(codes)))
+    return out
 
 
 def _names():
@@ -171,13 +216,17 @@ def main():
         ]
         for name, ok, _, disp in am:
             checks.append({'k': name, 'pass': bool(ok), 'cur': disp, 'thr': '通过'})
-        # 溢价（premium()返回百分数，如5.2；threshold为小数0.05，需×100）
-        prem = pf.premium(code, last_date)
+        # 溢价闸门：实时判定层优先用 IOPV 现价/IOPV−1（2026-12-31 用户拍板），
+        # 避免单位净值 T-1 滞后产生伪溢价；IOPV 缺失才回退 pf.premium(单位净值)。
+        # premium() 返回百分数(如5.2)，threshold 为小数 0.05，需×100。
+        iopv_prem = _live_iopv_premium([code]).get(code)
+        prem = iopv_prem if iopv_prem is not None else pf.premium(code, last_date)
+        prem_src = 'IOPV实时' if iopv_prem is not None else '单位净值'
         prem_pct = (prem if prem is not None else 0.0)
         thr_pct = cfg['premium_filter']['threshold'] * 100
-        checks.append({'k': '溢价≤%.0f%%' % thr_pct,
+        checks.append({'k': '溢价≤%.0f%%（%s）' % (thr_pct, prem_src),
                        'pass': (prem is None) or (prem_pct <= thr_pct),
-                       'cur': ('净值缺失' if prem is None else '%+.2f%%' % prem_pct),
+                       'cur': ('溢价缺失' if prem is None else '%+.2f%%' % prem_pct),
                        'thr': '%.0f%%' % thr_pct})
         all_pass = all(c['pass'] for c in checks)
         same = (H['code'] == top_code)
@@ -198,7 +247,9 @@ def main():
                          'm1': round(top['m1'] * 100, 2), 'sameAsHold': same,
                          'leadDays': lead_days, 'runup10': runup10,
                          'run10Blocked': run10_blocked,
-                         'allPass': all_pass, 'checks': checks, 'verdict': verdict}
+                         'allPass': all_pass, 'checks': checks, 'verdict': verdict,
+                         'premium': round(prem, 2) if prem is not None else None,
+                         'premiumSrc': prem_src}
 
     # ===== 卖出信号：持仓7条逐条判定 =====
     code = H['code']
