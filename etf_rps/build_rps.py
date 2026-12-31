@@ -3719,7 +3719,11 @@ renderMomLive();
   renderRank();
 })();
 
-document.getElementById('footer').innerHTML=`数据源 腾讯行情前复权日K + 新浪长历史<br>RPS 看的是相对强弱而非绝对涨幅 · 动量看的是多指标趋势评分与绝对动量共振，而非单纯追涨`;
+(function(){
+  const LAUNCH=new Date('2026-12-10T23:35:23+08:00').getTime(); // 仓库创建+首次提交（北京时间）
+  const days=Math.max(1,Math.floor((Date.now()-LAUNCH)/86400000)+1);
+  document.getElementById('footer').innerHTML=`数据源 腾讯行情前复权日K + 新浪长历史<br>RPS 看的是相对强弱而非绝对涨幅 · 动量看的是多指标趋势评分与绝对动量共振，而非单纯追涨<br><span title="自 2026-12-10 23:35（北京时间）仓库创建并首次部署起算，按自然日向上取整，每日自动递增">已上线 <b style="color:var(--ink)">${days}</b> 天 · 始于 2026-12-10</span>`;
+})();
 </script></body></html>'''
 
 if __name__ == '__main__':
