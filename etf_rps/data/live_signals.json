@@ -1,6 +1,6 @@
 {
  "date": "2026-12-31",
- "generatedAt": "2026-12-31 16:53:03",
+ "generatedAt": "2026-12-31 17:01:43",
  "holding": {
   "code": "512690",
   "date": "2026-12-31",
@@ -19,7 +19,7 @@
   "leadDays": 1,
   "runup10": 8.67,
   "run10Blocked": false,
-  "allPass": false,
+  "allPass": true,
   "checks": [
    {
     "k": "评分≥75",
@@ -58,13 +58,15 @@
     "thr": "通过"
    },
    {
-    "k": "溢价≤5%",
-    "pass": false,
-    "cur": "+5.63%",
+    "k": "溢价≤5%（IOPV实时）",
+    "pass": true,
+    "cur": "+0.36%",
     "thr": "5%"
    }
   ],
-  "verdict": "不买入 · 截面第一未过全部入场条件，继续持币"
+  "verdict": "待买入 · 截面第一满足全部入场条件（T+1开盘执行）",
+  "premium": 0.36,
+  "premiumSrc": "IOPV实时"
  },
  "sells": [
   {
