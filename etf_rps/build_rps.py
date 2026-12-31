@@ -1192,7 +1192,8 @@ def load_gap1_results(names=None):
         sh = float(last.get('shares') or 0)
         if code and code != 'CASH':
             buy_px = buy_date = buy_score = None
-            for tr in reversed(out['trades']):
+            # out['trades'] 已反转为最新在前；不要再 reversed()，否则取到最早一次同标的买入
+            for tr in out['trades']:
                 if tr[2] == 'BUY_STOCK' and tr[3] == code and tr[5] == 'OK':
                     import re as _re
                     m = _re.search(r'px=([\d.]+)', tr[6])
@@ -1285,7 +1286,8 @@ def load_tclose_results(names=None):
         except Exception: sh = 0
         if code and code != 'CASH':
             buy_px = buy_date = buy_score = None
-            for t in reversed(out['trades']):
+            # out['trades'] 已反转为最新在前（与基准版相反），直接取首笔即最近一次买入
+            for t in out['trades']:
                 if t[2] == 'BUY_STOCK' and t[3] == code and t[5] == 'OK':
                     m = _re.search(r'px=([\d.]+)', t[6])
                     if m: buy_px = float(m.group(1))
@@ -1371,7 +1373,8 @@ def load_switch_results(names=None):
         except Exception: sh = 0
         if code and code != 'CASH':
             buy_px = buy_date = buy_score = None
-            for t in reversed(out['trades']):
+            # out['trades'] 已反转为最新在前（与基准版相反），直接取首笔即最近一次买入
+            for t in out['trades']:
                 if t[2] == 'BUY_STOCK' and t[3] == code and t[5] == 'OK':
                     m = _re.search(r'px=([\d.]+)', t[6])
                     if m: buy_px = float(m.group(1))
