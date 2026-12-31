@@ -3310,7 +3310,7 @@ renderMomLive();
       '<details style="margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:8px 12px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--blue)">📖 评分 · 绝对动量 · 平仓条件（点开看）</summary>'+
       '<div style="font-size:11px;line-height:1.9;color:var(--muted);margin-top:8px">'+
       '<b style="color:var(--ink)">五指标横截面评分（0–100）</b>：M1=20日涨幅、M2=价格/MA20−1、M3=价格/MA20(t−5)−1、M4=MA20/MA60−1、M5=MA20/MA60(t−5)−1；每日对全池合格ETF各自排百分位(并列取平均)，按权重 30%/15%/10%/30%/15% 加权得总分。<br>'+
-      '<b style="color:var(--ink)">绝对动量（开仓过滤）</b>：评分≥75 且同时满足 5 条——20日涨幅&gt;0、价格&gt;MA20、MA20&gt;MA60、价格&gt;MA20(t−5)、MA20&gt;MA60(t−5)。全按评分降序取第一个全部通过的ETF；<b>高溢价剔除</b>：溢价率＝收盘价/单位净值−1，&gt;5% 的候选剔除后顺延下一名（净值缺失不过滤）。<br>'+
+      '<b style="color:var(--ink)">绝对动量（开仓过滤）</b>：评分≥75 且同时满足 5 条——20日涨幅&gt;0、价格&gt;MA20、MA20&gt;MA60、价格&gt;MA20(t−5)、MA20&gt;MA60(t−5)。全按评分降序取第一个全部通过的ETF；<b>高溢价剔除</b>：回测用溢价率＝收盘价/单位净值−1，&gt;5% 的候选剔除后顺延下一名（净值缺失不过滤）；<b>实时判定层改用 IOPV 溢价＝现价/IOPV−1</b>（2026-12-31 起，规避单位净值 T-1 滞后伪溢价，IOPV 缺失回退净值）。<br>'+
       '<b style="color:var(--ink)">平仓条件</b>：趋势1 连续2日收盘&lt;MA20；趋势2 连续2日MA20&lt;MA60；趋势3 连续2日20日涨幅&lt;0；相对4 连续2日排名跌出前3；相对5 连续2日评分&lt;65；三段式风控：固定止损−8%（兜底）/ 浮盈&lt;5%且最高收盘回撤≥6%守本 / 浮盈≥5%且最高收盘回撤≥4%锁利。<br>'+
       '<b style="color:var(--ink)">交易规则</b>：买入＝T日收盘出信号→T+1开盘成交；卖出＝平仓条件触发当日收盘价成交（2026-12-12改为与RPS轮动一致）；单ETF 100%仓，无合格标的则空仓持币；成交价含 0.05% 滑点，佣金万2.5（最低5元）。'+
       '</div></details>';
