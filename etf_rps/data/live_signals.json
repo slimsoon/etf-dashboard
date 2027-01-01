@@ -1,10 +1,10 @@
 {
  "date": "2026-12-31",
- "generatedAt": "2027-01-01 15:36:07",
+ "generatedAt": "2027-01-01 17:36:25",
  "holding": {
   "code": "512690",
   "date": "2026-12-31",
-  "equity": 4770968.66,
+  "equity": 5110600.56,
   "buyPx": 0.4772,
   "buyDate": "2026-12-31",
   "state": "HOLD_RISK_ETF"
@@ -12,7 +12,7 @@
  "buy": {
   "code": "159851",
   "name": "金融科技ETF华宝",
-  "score": 94.5,
+  "score": 94.38,
   "rank": 1,
   "m1": 5.14,
   "sameAsHold": false,
@@ -24,7 +24,7 @@
    {
     "k": "评分≥75",
     "pass": true,
-    "cur": "94.5",
+    "cur": "94.4",
     "thr": "75"
    },
    {
@@ -186,7 +186,7 @@
   "peakGainPct": 0.59,
   "curDdPct": 0.0,
   "rank": 2,
-  "score": 93.3
+  "score": 93.26
  },
  "anyTriggered": false
 }
