@@ -281,8 +281,8 @@ def calc_rps(klines, codes):
 def build_dashboard_snapshots(klines, codes):
     """看板专用逐日RPS截面(与实时区 rankings 完全同源)。
     2026-12-15 修复: 历史日报归档原读 engine_v2 的 rps_history.json(208只长历史池/滞后),
-    实时区读 kline_cache(113只池/最新), 两者池子与日期不同 → 同一只票趋势分打架
-    (512690 归档缺位 vs 实时902.0)。现统一用 kline_cache + codes(113只)逐日切片重算,
+    实时区读 kline_cache(126只池/最新), 两者池子与日期不同 → 同一只票趋势分打架
+    (512690 归档缺位 vs 实时902.0)。现统一用 kline_cache + codes(126只)逐日切片重算,
     与 calc_rps 同公式, 保证归档历史与实时区当日同口径。
     返回正序(旧->新)列表: [{date, rps:{code:{str(p):rps}}, px:{code:close}, ma20, high, open}]。
     rps 键为字符串, 与下游 .get('20') 用法一致。"""
@@ -331,7 +331,7 @@ def load_history():
     return []
 
 def build_snapshots(history, rps, date, dashboard_snaps=None):
-    """历史快照: 用看板同源截面(dashboard_snaps, kline_cache+113池逐日算)回填,
+    """历史快照: 用看板同源截面(dashboard_snaps, kline_cache+126池逐日算)回填,
     再叠加当日看板截面, 供 streak / 排名变动跨日回溯。
     2026-12-15: 原读 rps_history.json(旧池/滞后)改为同源, 避免实时区与归档口径打架。"""
     valid = sorted(rps.items(), key=lambda kv: kv[1].get(20, 0), reverse=True)
@@ -424,7 +424,7 @@ def main():
     _lasts = [v[-1]['d'] for v in klines.values() if v]
     date = Counter(_lasts).most_common(1)[0][0] if _lasts else datetime.now(BJ_TZ).strftime('%Y-%m-%d')
     history = load_history()
-    # 看板同源逐日截面(kline_cache+113池逐日切片): 归档/强度榜/实时streak 共用这一份,
+    # 看板同源逐日截面(kline_cache+126池逐日切片): 归档/强度榜/实时streak 共用这一份,
     # 杜绝 rps_history.json(旧池/滞后)与实时区口径打架。生成一次, 下游复用。
     dashboard_snaps = build_dashboard_snapshots(klines, codes)
     history = build_snapshots(history, rps, date, dashboard_snaps)
@@ -2019,7 +2019,7 @@ tr:hover td{background:#fafafa}
 <div class="panel" id="sec-archive"><h2>历史日报归档</h2><div class="arch-date" id="archDates"></div><div class="scroll"><table id="archTable"></table></div><div class="note" id="archNote"></div></div>
 <div class="panel" id="sec-calc"><h2>ETF 卖出条件计算器 · 个人成本版 <span style="font-size:11px;color:var(--muted);font-weight:400">输入你的持仓成本，按现役三段式卖出条件判定 · 与看板口径一致</span></h2><iframe id="calcFrame" title="ETF卖出条件计算器" sandbox="allow-scripts allow-same-origin allow-popups" srcdoc="__CALC_SRCDOC__" style="width:100%;height:1180px;border:0;border-radius:10px;background:#fff" loading="lazy"></iframe></div>
 <div class="panel use-card" id="sec-usage">
-<h2>策略适用性速查表 <span style="font-size:11px;color:var(--muted);font-weight:400">点击展开 · 113池 / 无费逐日复利 / premium OFF 曲线 · 现役三段式 gain 口径（2026-12-20 重算）· 隔离研究结论，非实盘承诺</span></h2>
+<h2>策略适用性速查表 <span style="font-size:11px;color:var(--muted);font-weight:400">点击展开 · 126池 / 无费逐日复利 / premium OFF 曲线 · 现役三段式 gain 口径（2027-01-01 全历史统一重算）· 隔离研究结论，非实盘承诺</span></h2>
 <div class="note" style="font-size:11px;margin-bottom:8px">按面板上的名字整理；表格默认收起，点击下方标题展开。买点仍以策略页收盘信号为准。数字已按现役三段式 gain 口径重算，替换旧退出口径；锁利更早触发，绝对收益普遍低于旧口径。</div>
 <details class="use-detail"><summary>点击展开：牛 / 熊 / 震荡 / 极端上涨 / 极端下跌 · 各适合看哪档（可多选）</summary>
 <div class="use-body">
