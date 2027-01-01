@@ -211,8 +211,12 @@ def load_long_klines(codes, force=False):
     stale = bool(market_latest and cache_latest and market_latest > cache_latest)
     print(f'[long] 腾讯最新交易日 {market_latest or "?"} / 缓存 {cache_latest or "?"} '
           f'{"→ 落后, 触发当日刷新" if stale else "→ 已最新"}')
+    # 2027-01-01 用户拍板补入 13 只概念缺口 ETF，含 4 只次新股（上市 29~228 日）。
+    # 长历史准入门槛由 250 日降至 20 日（可覆盖 RPS20 与 20日均量；不足周期的 RPS 在 calc_daily_rps 中自然留空，
+    # 动量侧仍受 listing_min_days=120 约束，不会因短历史误入）。
+    MIN_KLINE_BARS = 20
     need = [c for c in codes if force or c not in cache or
-            not cache[c] or len(cache[c]) < 250 or
+            not cache[c] or len(cache[c]) < MIN_KLINE_BARS or
             (stale and cache[c][-1]['d'] < market_latest)]
     print(f'[long] 共 {len(codes)} 只, 需拉取 {len(need)} 只')
     if need:
@@ -234,7 +238,7 @@ def load_long_klines(codes, force=False):
                     print(f'  ... {done}/{len(need)*2}')
         for c, p in parts.items():
             merged = merge_klines(p.get('tx', []), p.get('sina', []))
-            if len(merged) >= 250:
+            if len(merged) >= MIN_KLINE_BARS:
                 cache[c] = merged
         json.dump(cache, open(LONG_CACHE, 'w', encoding='utf-8'), ensure_ascii=False)
     # 盘中实时覆盖: 即便缓存日期已=今天, 也要用实时价刷新当日这根K线。
